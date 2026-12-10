@@ -32,6 +32,7 @@ local function buildTile(ctx, item, m)
       align = "center",
       justify = "center",
       radius = 12,
+      clip = true,
       fill = isFolder and "secondary_container/0.75" or "surface_container_high/0.85",
       border = isEditing and "primary" or nil,
       borderWidth = isEditing and 1 or 0,
@@ -121,7 +122,7 @@ local function buildCatalog(ctx)
     ui.input({
       key = "edit-search-" .. tostring(ctx.searchGen or 0),
       value = ctx.query,
-      placeholder = "Search apps to drag...",
+      placeholder = noctalia.tr("ui.search_drag_placeholder"),
       onChange = ctx.onQueryChange,
     }),
     ui.scroll({ key = "catalog-scroll", flexGrow = 1, gap = 4 }, appRows),
@@ -145,7 +146,7 @@ local function buildTrashZone()
   }, {
     ui.row({ gap = 4, align = "center" }, {
       ui.glyph({ name = "trash", size = 14, color = "on_error_container" }),
-      ui.label({ text = "Remove", fontSize = 11, color = "on_error_container" }),
+      ui.label({ text = noctalia.tr("ui.remove"), fontSize = 11, color = "on_error_container" }),
     }),
   })
 end
@@ -163,11 +164,11 @@ local function buildFolderRenameBar(ctx)
     borderWidth = 1,
   }, {
     ui.glyph({ name = "folder", size = 16, color = "secondary" }),
-    ui.label({ text = "Rename folder:", fontSize = 12, color = "on_surface_variant" }),
+    ui.label({ text = noctalia.tr("ui.rename_folder"), fontSize = 12, color = "on_surface_variant" }),
     ui.input({
       key = "folder-rename-" .. tostring(ctx.editingFolderId),
       value = ctx.folderNameDraft,
-      placeholder = "Folder name...",
+      placeholder = noctalia.tr("ui.folder_name_placeholder"),
       focus = true,
       flexGrow = 1,
       onChange = ctx.onFolderNameChange,
@@ -175,14 +176,14 @@ local function buildFolderRenameBar(ctx)
     }),
     ui.button({
       key = "folder-rename-save",
-      text = "Save",
+      text = noctalia.tr("ui.save"),
       variant = "primary",
       controlSize = "sm",
       onClick = ctx.onFolderNameCommit,
     }),
     ui.button({
       key = "folder-rename-cancel",
-      text = "Cancel",
+      text = noctalia.tr("ui.cancel"),
       variant = "ghost",
       controlSize = "sm",
       onClick = ctx.onFolderNameCancel,
@@ -195,21 +196,21 @@ local function buildHeader(ctx, showLabels)
   local children = {
     ui.button({
       key = "btn-back-drawer",
-      text = "App Drawer",
+      text = noctalia.tr("ui.app_drawer"),
       glyph = "arrow-left",
       variant = "secondary",
       controlSize = "sm",
       onClick = ctx.onBackToDrawer,
     }),
-    ui.label({ text = "Edit Home Screen", fontSize = 15, fontWeight = "bold", flexGrow = 1 }),
-    ctx.tile.stepper("cols", "Cols", ctx.layout.cols or 5,
+    ui.label({ text = noctalia.tr("ui.edit_home_title"), fontSize = 15, fontWeight = "bold", flexGrow = 1 }),
+    ctx.tile.stepper("cols", noctalia.tr("ui.cols"), ctx.layout.cols or 5,
       function() ctx.onAdjustGrid(-1, 0) end,
       function() ctx.onAdjustGrid(1, 0) end),
-    ctx.tile.stepper("rows", "Rows", ctx.layout.rows or 4,
+    ctx.tile.stepper("rows", noctalia.tr("ui.rows"), ctx.layout.rows or 4,
       function() ctx.onAdjustGrid(0, -1) end,
       function() ctx.onAdjustGrid(0, 1) end),
     ui.row({ key = "labels-ctrl", gap = 6, align = "center" }, {
-      ui.label({ text = "Labels", fontSize = 12 }),
+      ui.label({ text = noctalia.tr("ui.labels"), fontSize = 12 }),
       ui.toggle({
         key = "labels-toggle",
         checked = showLabels,
@@ -217,7 +218,7 @@ local function buildHeader(ctx, showLabels)
       }),
     }),
     ui.row({ key = "pages-ctrl", gap = 6, align = "center" }, {
-      ui.label({ text = "Pages", fontSize = 12 }),
+      ui.label({ text = noctalia.tr("ui.pages"), fontSize = 12 }),
       ui.toggle({
         key = "pages-toggle",
         checked = ctx.pagedView ~= false,

@@ -11,7 +11,7 @@ Desktop app icons, folders, and a fullscreen app drawer for Noctalia.
 
 ## Usage
 
-- **Bar Widget (`bar`)**: Add the Home Drawer icon to your bar to open the app drawer with a single click.
+- **Bar Widget (`bar`)**: Add the Home Drawer widget to any bar to open the app drawer with a single click. It defaults to a slim Android-style **Pill** handle (ideal on a separate transparent bottom bar) and can be switched to an **Icon** style or tuned via `pill_length` and `pill_thickness` in widget settings.
 - **Desktop Widget (`widget`)**: Add it to your desktop using the Noctalia widget editor to display your pinned apps and folders in a configurable grid. When no apps are pinned yet, an onboarding card provides a one-click button to open the drawer.
 - **Fullscreen App Drawer (`drawer`)**: Open the drawer to search installed applications with fuzzy matching, navigate with arrow keys / `Page_Up` / `Page_Down`, and press `Return` or click to launch. Drag any app to the top pin zone to add it to your desktop grid, or toggle the panel from a compositor keybind:
 

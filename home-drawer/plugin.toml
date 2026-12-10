@@ -1,7 +1,7 @@
 id = "anddevel/home-drawer"
 name = "Home Drawer"
 version = "1.0.99"
-plugin_api = 51
+plugin_api = 57
 author = "anddevel"
 license = "MIT"
 icon = "apps"
@@ -12,6 +12,37 @@ dependencies = []
 [[widget]]
 id = "bar"
 entry = "bar_widget.luau"
+
+  [[widget.setting]]
+  key = "style"
+  type = "select"
+  label_key = "bar.settings.style.label"
+  description_key = "bar.settings.style.description"
+  default = "pill"
+  options = [
+    { value = "pill", label_key = "bar.settings.style.options.pill" },
+    { value = "icon", label_key = "bar.settings.style.options.icon" },
+  ]
+
+  [[widget.setting]]
+  key = "pill_length"
+  type = "int"
+  label_key = "bar.settings.pill_length.label"
+  default = 120
+  min = 32
+  max = 360
+  step = 8
+  visible_when = { key = "style", values = ["pill"] }
+
+  [[widget.setting]]
+  key = "pill_thickness"
+  type = "int"
+  label_key = "bar.settings.pill_thickness.label"
+  default = 5
+  min = 2
+  max = 16
+  step = 1
+  visible_when = { key = "style", values = ["pill"] }
 
 [[desktop_widget]]
 id = "widget"

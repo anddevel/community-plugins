@@ -151,7 +151,7 @@ function M.placeIncoming(layout, incoming, r, c, srcRow, srcCol)
     layout.items[targetIdx] = {
       id = "folder-" .. tostring(noctalia.nowMs()),
       kind = "folder",
-      name = "Folder",
+      name = noctalia.tr("ui.folder_default"),
       row = r,
       col = c,
       items = { targetItem, incoming },

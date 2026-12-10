@@ -40,6 +40,8 @@ local function buildTile(item, m)
     align = "center",
     justify = "center",
     radius = 14,
+    clip = true,
+    scale = isHovered and 1.06 or 1.0,
     fill = isHovered and "surface_container_highest/0.35" or nil,
     onHover = function(state)
       local nextKey = (state == "true") and tileKey or nil
@@ -129,11 +131,11 @@ function update()
       minWidth = 220,
     }, {
       ui.glyph({ name = "apps", size = 28, color = "primary" }),
-      ui.label({ text = "Home Drawer", fontSize = 13, fontWeight = "bold", color = "on_surface", shadow = true }),
-      ui.label({ text = "No pinned apps yet", fontSize = 11, color = "on_surface_variant" }),
+      ui.label({ text = noctalia.tr("ui.empty_title"), fontSize = 13, fontWeight = "bold", color = "on_surface", shadow = true }),
+      ui.label({ text = noctalia.tr("ui.empty_subtitle"), fontSize = 11, color = "on_surface_variant" }),
       ui.button({
         key = "empty-open-drawer",
-        text = "Open App Drawer",
+        text = noctalia.tr("ui.open_drawer"),
         glyph = "layout-grid",
         variant = "secondary",
         controlSize = "sm",

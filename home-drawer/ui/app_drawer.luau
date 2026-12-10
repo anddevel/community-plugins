@@ -36,6 +36,7 @@ local function buildTile(ctx, app, m, isSelected)
       align = "center",
       justify = "center",
       radius = 14,
+      clip = true,
       fill = isSelected and "primary_container/0.75" or nil,
       border = isSelected and "primary/0.85" or nil,
       borderWidth = isSelected and 1 or 0,
@@ -64,7 +65,7 @@ local function buildPinDropZone(availW)
     }, {
       ui.row({ gap = 6, align = "center" }, {
         ui.glyph({ name = "pin", size = 13, color = "on_surface_variant" }),
-        ui.label({ text = "Drag an app here to pin to desktop", fontSize = 11, color = "on_surface_variant" }),
+        ui.label({ text = noctalia.tr("ui.pin_drop_hint"), fontSize = 11, color = "on_surface_variant" }),
       }),
     }),
   })
@@ -76,7 +77,7 @@ local function buildHeader(ctx, availW)
     ui.input({
       key = "drawer-search-" .. tostring(ctx.searchGen or 0),
       value = ctx.query,
-      placeholder = "Search apps... (Enter to launch)",
+      placeholder = noctalia.tr("ui.search_placeholder"),
       focus = true,
       flexGrow = 1,
       onChange = ctx.onQueryChange,
@@ -84,7 +85,7 @@ local function buildHeader(ctx, availW)
     }),
     ui.button({
       key = "btn-edit-home",
-      text = "Edit Home",
+      text = noctalia.tr("ui.edit_home"),
       glyph = "layout-grid",
       variant = "secondary",
       controlSize = "md",
@@ -170,7 +171,7 @@ function M.render(ctx, outW, outH)
       align = "center",
       justify = "center",
     }, {
-      ui.label({ text = "Loading apps...", fontSize = 14, color = "on_surface_variant" }),
+      ui.label({ text = noctalia.tr("ui.loading_apps"), fontSize = 14, color = "on_surface_variant" }),
     })
   else
     local selectedApp = matches[ctx.selectedIdx]

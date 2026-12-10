@@ -152,7 +152,7 @@ local function buildContext()
       local item = idx and layout.items[idx]
       if item and item.kind == "folder" then
         editingFolderId = folderId
-        folderNameDraft = item.name or "Folder"
+        folderNameDraft = item.name or noctalia.tr("ui.folder_default")
         render()
       end
     end,
@@ -163,7 +163,7 @@ local function buildContext()
     onFolderNameCommit = function()
       if editingFolderId then
         local trimmed = noctalia.string.trim(folderNameDraft)
-        local finalName = (trimmed and trimmed ~= "") and trimmed or "Folder"
+        local finalName = (trimmed and trimmed ~= "") and trimmed or noctalia.tr("ui.folder_default")
         layoutMod.renameFolder(layout, editingFolderId, finalName)
       end
       clearFolderEdit()
@@ -177,7 +177,7 @@ local function buildContext()
 end
 
 
-function onKey(chord, pressed)
+function onKey(chord, pressed, repeated)
   if not pressed or mode ~= "drawer" then
     return
   end
@@ -216,6 +216,9 @@ function onKey(chord, pressed)
       selectedIdx = ((page - 1) * pageSize) + 1
     end
   elseif chord == "Return" then
+    if repeated then
+      return
+    end
     local target = matches[selectedIdx] or matches[1]
     if target then
       launchAndClose(target)

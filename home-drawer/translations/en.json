@@ -1,5 +1,43 @@
 {
   "bar": {
+    "settings": {
+      "pill_length": {
+        "label": "Pill length (px)"
+      },
+      "pill_thickness": {
+        "label": "Pill thickness (px)"
+      },
+      "style": {
+        "description": "Display a slim dock-style pill handle or a standard app icon.",
+        "label": "Widget style",
+        "options": {
+          "icon": "Icon",
+          "pill": "Slim pill"
+        }
+      }
+    },
     "tooltip": "Open Home Drawer"
+  },
+  "ui": {
+    "app_drawer": "App Drawer",
+    "cancel": "Cancel",
+    "cols": "Cols",
+    "edit_home": "Edit Home",
+    "edit_home_title": "Edit Home Screen",
+    "empty_subtitle": "No pinned apps yet",
+    "empty_title": "Home Drawer",
+    "folder_default": "Folder",
+    "folder_name_placeholder": "Folder name...",
+    "labels": "Labels",
+    "loading_apps": "Loading apps...",
+    "open_drawer": "Open App Drawer",
+    "pages": "Pages",
+    "pin_drop_hint": "Drag an app here to pin to desktop",
+    "remove": "Remove",
+    "rename_folder": "Rename folder:",
+    "rows": "Rows",
+    "save": "Save",
+    "search_drag_placeholder": "Search apps to drag...",
+    "search_placeholder": "Search apps... (Enter to launch)"
   }
 }
