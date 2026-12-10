@@ -1,30 +1,25 @@
 # Home Drawer
 
-Pinned desktop app grid with folders, drag-and-drop editor, and fullscreen app drawer.
+Desktop app icons, folders, and a fullscreen app drawer for Noctalia.
 
 ## Plugin
 
 | Field | Value |
 | --- | --- |
 | ID | `anddevel/home-drawer` |
-| Entries | Desktop widget: `widget`, Panel: `drawer` |
+| Entries | Bar widget: `bar`, Desktop widget: `widget`, Panel: `drawer` |
 
 ## Usage
 
-- **Desktop Widget (`widget`)**: Add it to your desktop using the Noctalia widget editor to display your pinned apps and folders in a configurable grid.
-- **Fullscreen App Drawer (`drawer`)**: Open the drawer panel to search installed applications with fuzzy matching, navigate pages with arrow keys / `Page_Up` / `Page_Down`, and press `Return` or click to launch:
+- **Bar Widget (`bar`)**: Add the Home Drawer icon to your bar to open the app drawer with a single click.
+- **Desktop Widget (`widget`)**: Add it to your desktop using the Noctalia widget editor to display your pinned apps and folders in a configurable grid. When no apps are pinned yet, an onboarding card provides a one-click button to open the drawer.
+- **Fullscreen App Drawer (`drawer`)**: Open the drawer to search installed applications with fuzzy matching, navigate with arrow keys / `Page_Up` / `Page_Down`, and press `Return` or click to launch. Drag any app to the top pin zone to add it to your desktop grid, or toggle the panel from a compositor keybind:
 
 ```sh
 noctalia msg panel-toggle anddevel/home-drawer:drawer
 ```
 
-- **Home Screen Editor**: Click **Edit Home** (or drag an app to the top drop zone) to arrange pinned apps, create folders by dropping an app onto another app, resize the grid (`1–12` columns, `1–10` rows), toggle icon labels, or drag tiles to the remove zone.
-
-## Settings
-
-| Setting | Type | Default | Description |
-| --- | --- | --- | --- |
-| `paged_view` | `bool` | `true` | Display apps in pages instead of continuous scrolling. |
+- **Home Screen Editor**: Click **Edit Home** (or drag an app to the top pin zone) to arrange pinned apps, drop an app onto another app to create a folder, click a folder tile to rename it, drag tiles to **Remove**, resize the grid (`1–12` columns, `1–10` rows), toggle icon **Labels**, or switch between **Pages** (paged vs. continuous scrolling).
 
 ## Notes
 

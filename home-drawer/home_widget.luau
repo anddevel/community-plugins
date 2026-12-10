@@ -7,6 +7,7 @@ local tile = require("./ui/tile.luau")
 local CELL_W = 84
 local CELL_H = 86
 local CELL_GAP = 8
+local PANEL_ID = "anddevel/home-drawer:drawer"
 
 local layout = layoutMod.load()
 local openFolder = nil
@@ -110,6 +111,36 @@ function update()
         ui.label({ text = openFolder.name, fontSize = 14, fontWeight = "bold", flexGrow = 1 }),
       }),
       folderGrid,
+    }))
+    return
+  end
+
+  if not openFolder and #layout.items == 0 then
+    desktopWidget.render(ui.column({
+      key = "home-empty",
+      padding = 16,
+      gap = 8,
+      align = "center",
+      justify = "center",
+      radius = 16,
+      fill = "surface_container/0.55",
+      border = "outline_variant/0.35",
+      borderWidth = 1,
+      minWidth = 220,
+    }, {
+      ui.glyph({ name = "apps", size = 28, color = "primary" }),
+      ui.label({ text = "Home Drawer", fontSize = 13, fontWeight = "bold", color = "on_surface", shadow = true }),
+      ui.label({ text = "No pinned apps yet", fontSize = 11, color = "on_surface_variant" }),
+      ui.button({
+        key = "empty-open-drawer",
+        text = "Open App Drawer",
+        glyph = "layout-grid",
+        variant = "secondary",
+        controlSize = "sm",
+        onClick = function()
+          noctalia.togglePanel(PANEL_ID)
+        end,
+      }),
     }))
     return
   end

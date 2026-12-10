@@ -153,6 +153,7 @@ function M.grid(viewport, opts)
       flexGrow = 1,
       padding = m.padding,
       align = "stretch",
+      revealKey = opts.revealKey,
     }, {
       ui.column({
         key = prefix .. "-scroll-inner",

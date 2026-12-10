@@ -1,20 +1,17 @@
 id = "anddevel/home-drawer"
 name = "Home Drawer"
-version = "1.0.0"
+version = "1.0.99"
 plugin_api = 51
 author = "anddevel"
 license = "MIT"
 icon = "apps"
 description = "Pinned desktop app grid with folders, drag-and-drop editor, and fullscreen app drawer."
-tags = ["desktop", "launcher", "panel"]
+tags = ["bar", "desktop", "launcher", "panel", "utility"]
 dependencies = []
 
-[[setting]]
-key = "paged_view"
-type = "bool"
-label_key = "settings.paged_view.label"
-description_key = "settings.paged_view.description"
-default = true
+[[widget]]
+id = "bar"
+entry = "bar_widget.luau"
 
 [[desktop_widget]]
 id = "widget"

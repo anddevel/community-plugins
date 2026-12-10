@@ -1,8 +1,5 @@
 {
-  "settings": {
-    "paged_view": {
-      "description": "Display apps in pages instead of continuous scrolling.",
-      "label": "Use paged view in app drawer"
-    }
+  "bar": {
+    "tooltip": "Open Home Drawer"
   }
 }

@@ -8,6 +8,8 @@ local GAP = 12
 
 
 local function buildTile(ctx, item, m)
+  local isFolder = (item.kind == "folder")
+  local isEditing = isFolder and (item.id == ctx.editingFolderId)
   local children = ctx.tile.content(ctx.apps, item, m, {
     cellW = m.cellW - 6,
   })
@@ -18,6 +20,9 @@ local function buildTile(ctx, item, m)
     payload = "tile|" .. item.id,
     width = m.cellW - 6,
     height = m.cellH - 6,
+    onClick = isFolder and function()
+      ctx.onSelectFolder(item.id)
+    end or nil,
   }, {
     ui.column({
       width = m.cellW - 6,
@@ -27,7 +32,9 @@ local function buildTile(ctx, item, m)
       align = "center",
       justify = "center",
       radius = 12,
-      fill = (item.kind == "folder") and "secondary_container/0.75" or "surface_container_high/0.85",
+      fill = isFolder and "secondary_container/0.75" or "surface_container_high/0.85",
+      border = isEditing and "primary" or nil,
+      borderWidth = isEditing and 1 or 0,
     }, children),
   })
 end
@@ -144,8 +151,48 @@ local function buildTrashZone()
 end
 
 
+local function buildFolderRenameBar(ctx)
+  return ui.row({
+    key = "folder-rename-bar",
+    gap = 8,
+    padding = 8,
+    radius = 10,
+    align = "center",
+    fill = "surface_container_high/0.75",
+    border = "outline_variant/0.4",
+    borderWidth = 1,
+  }, {
+    ui.glyph({ name = "folder", size = 16, color = "secondary" }),
+    ui.label({ text = "Rename folder:", fontSize = 12, color = "on_surface_variant" }),
+    ui.input({
+      key = "folder-rename-" .. tostring(ctx.editingFolderId),
+      value = ctx.folderNameDraft,
+      placeholder = "Folder name...",
+      focus = true,
+      flexGrow = 1,
+      onChange = ctx.onFolderNameChange,
+      onSubmit = ctx.onFolderNameCommit,
+    }),
+    ui.button({
+      key = "folder-rename-save",
+      text = "Save",
+      variant = "primary",
+      controlSize = "sm",
+      onClick = ctx.onFolderNameCommit,
+    }),
+    ui.button({
+      key = "folder-rename-cancel",
+      text = "Cancel",
+      variant = "ghost",
+      controlSize = "sm",
+      onClick = ctx.onFolderNameCancel,
+    }),
+  })
+end
+
+
 local function buildHeader(ctx, showLabels)
-  return ui.row({ key = "edit-hdr", align = "center", justify = "space_between", gap = 10 }, {
+  local children = {
     ui.button({
       key = "btn-back-drawer",
       text = "App Drawer",
@@ -178,27 +225,38 @@ local function buildHeader(ctx, showLabels)
       }),
     }),
     buildTrashZone(),
-    ui.button({
+  }
+
+  if ctx.showClose ~= false then
+    table.insert(children, ui.button({
       key = "edit-close",
       glyph = "x",
       variant = "ghost",
       controlSize = "sm",
       onClick = ctx.onClose,
-    }),
-  })
+    }))
+  end
+
+  return ui.row({ key = "edit-hdr", align = "center", justify = "space_between", gap = 10 }, children)
 end
 
 
 function M.render(ctx, outW, outH)
   local showLabels = (ctx.layout.showLabels ~= false)
-
-  return ui.column({ gap = 14, padding = OUTER_PAD, flexGrow = 1 }, {
+  local children = {
     buildHeader(ctx, showLabels),
-    ui.row({ key = "edit-body", gap = BODY_GAP, flexGrow = 1 }, {
-      buildGrid(ctx, outW, outH, showLabels),
-      buildCatalog(ctx),
-    }),
-  })
+  }
+
+  if ctx.editingFolderId then
+    table.insert(children, buildFolderRenameBar(ctx))
+  end
+
+  table.insert(children, ui.row({ key = "edit-body", gap = BODY_GAP, flexGrow = 1 }, {
+    buildGrid(ctx, outW, outH, showLabels),
+    buildCatalog(ctx),
+  }))
+
+  return ui.column({ gap = 14, padding = OUTER_PAD, flexGrow = 1 }, children)
 end
 
 

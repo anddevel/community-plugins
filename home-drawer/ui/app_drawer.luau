@@ -52,48 +52,63 @@ local function buildPinDropZone(availW)
       value = "edit_pin",
       onDrop = "onDrawerDrop",
       width = math.min(760, availW),
-      height = 4,
+      height = 28,
       expandOnDrag = true,
-      hitSlop = 64,
-      radius = 12,
-    }, {}),
+      hitSlop = 32,
+      radius = 10,
+      fill = "surface_container/0.45",
+      border = "outline_variant/0.35",
+      borderWidth = 1,
+      align = "center",
+      justify = "center",
+    }, {
+      ui.row({ gap = 6, align = "center" }, {
+        ui.glyph({ name = "pin", size = 13, color = "on_surface_variant" }),
+        ui.label({ text = "Drag an app here to pin to desktop", fontSize = 11, color = "on_surface_variant" }),
+      }),
+    }),
   })
 end
 
 
 local function buildHeader(ctx, availW)
+  local hdrChildren = {
+    ui.input({
+      key = "drawer-search-" .. tostring(ctx.searchGen or 0),
+      value = ctx.query,
+      placeholder = "Search apps... (Enter to launch)",
+      focus = true,
+      flexGrow = 1,
+      onChange = ctx.onQueryChange,
+      onSubmit = ctx.onSubmitTop,
+    }),
+    ui.button({
+      key = "btn-edit-home",
+      text = "Edit Home",
+      glyph = "layout-grid",
+      variant = "secondary",
+      controlSize = "md",
+      onClick = ctx.onOpenEditor,
+    }),
+  }
+
+  if ctx.showClose ~= false then
+    table.insert(hdrChildren, ui.button({
+      key = "btn-close",
+      glyph = "x",
+      variant = "ghost",
+      controlSize = "md",
+      onClick = ctx.onClose,
+    }))
+  end
+
   return ui.row({ key = "drawer-hdr-wrap", justify = "center" }, {
     ui.row({
       key = "drawer-hdr",
       width = math.min(760, availW),
       gap = 10,
       align = "center",
-    }, {
-      ui.input({
-        key = "drawer-search-" .. tostring(ctx.searchGen or 0),
-        value = ctx.query,
-        placeholder = "Search apps... (Enter to launch)",
-        focus = true,
-        flexGrow = 1,
-        onChange = ctx.onQueryChange,
-        onSubmit = ctx.onSubmitTop,
-      }),
-      ui.button({
-        key = "btn-edit-home",
-        text = "Edit Home",
-        glyph = "layout-grid",
-        variant = "secondary",
-        controlSize = "md",
-        onClick = ctx.onOpenEditor,
-      }),
-      ui.button({
-        key = "btn-close",
-        glyph = "x",
-        variant = "ghost",
-        controlSize = "md",
-        onClick = ctx.onClose,
-      }),
-    }),
+    }, hdrChildren),
   })
 end
 
@@ -158,6 +173,7 @@ function M.render(ctx, outW, outH)
       ui.label({ text = "Loading apps...", fontSize = 14, color = "on_surface_variant" }),
     })
   else
+    local selectedApp = matches[ctx.selectedIdx]
     body = ctx.tile.grid(viewport, {
       keyPrefix = "drawer",
       cols = numCols,
@@ -169,6 +185,7 @@ function M.render(ctx, outW, outH)
       minIcon = 28,
       showLabels = showLabels,
       scrollable = isInfinite,
+      revealKey = (isInfinite and selectedApp) and ("dapp-" .. selectedApp.id) or nil,
       flexGrow = 1,
       renderCell = function(_, _, idx, m)
         local matchIdx = startIdx + idx - 1

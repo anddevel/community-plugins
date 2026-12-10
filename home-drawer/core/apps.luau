@@ -7,6 +7,7 @@ local AWK_SCAN = [[
 function flush() {
   if (!hidden && type == "Application" && name != "" && exec != "") {
     gsub(/%[fFuUdDnNickvm]/, "", exec)
+    gsub(/@@u?[ \t]*@@/, "", exec)
     gsub(/[ \t]+$/, "", exec)
     gsub(/\t/, " ", name)
     gsub(/\t/, " ", icon)
@@ -79,7 +80,7 @@ end
 
 local function saveLocalCache(apps)
   local payload = {
-    version = 2,
+    version = 3,
     mtime = latestDirMtime(),
     apps = apps,
   }
@@ -120,7 +121,7 @@ local function applyCustomLaunchCommand(cmd)
     return cmd
   end
 
-  local trimmed = string.match(custom, "^%s*(.-)%s*$")
+  local trimmed = noctalia.string.trim(custom)
   if not trimmed or trimmed == "" then
     return cmd
   end
@@ -138,7 +139,7 @@ end
 
 function M.loadCache()
   local path = cachePath()
-  if not noctalia.fileInfo(path) then
+  if not noctalia.fileExists(path) then
     return nil, true
   end
 
@@ -152,7 +153,7 @@ function M.loadCache()
     return nil, true
   end
 
-  local stale = (data.version ~= 2) or ((tonumber(data.mtime) or 0) < latestDirMtime())
+  local stale = (data.version ~= 3) or ((tonumber(data.mtime) or 0) < latestDirMtime())
   return data.apps, stale
 end
 
@@ -181,7 +182,7 @@ end
 function M.scanAsync(onDone)
   local dirs = {}
   for _, d in ipairs(getXdgAppDirs()) do
-    if noctalia.fileInfo(d) then
+    if noctalia.fileExists(d) then
       table.insert(dirs, shellQuote(d))
     end
   end

@@ -14,6 +14,8 @@ local mode = "drawer"
 local query = ""
 local searchGen = 0
 local page = 1
+local editingFolderId = nil
+local folderNameDraft = ""
 
 
 local function clearQuery()
@@ -22,11 +24,14 @@ local function clearQuery()
 end
 
 
+local function clearFolderEdit()
+  editingFolderId = nil
+  folderNameDraft = ""
+end
+
+
 local function isPagedView()
-  if layout.pagedView ~= nil then
-    return layout.pagedView == true
-  end
-  return noctalia.getConfig("paged_view") ~= false
+  return layout.pagedView ~= false
 end
 
 
@@ -52,10 +57,6 @@ end
 
 
 local function parseCellTarget(target)
-  if type(target) == "table" then
-    return tonumber(target.row or target.r), tonumber(target.col or target.c)
-  end
-
   local raw = tostring(target or "")
   local r, c = string.match(raw, "(%d+)[:%-](%d+)")
   return tonumber(r), tonumber(c)
@@ -84,6 +85,9 @@ local function buildContext()
     searchGen = searchGen,
     page = page,
     pagedView = isPagedView(),
+    showClose = (noctalia.getSetting("shell.show_close_buttons") ~= false),
+    editingFolderId = editingFolderId,
+    folderNameDraft = folderNameDraft,
     onLaunch = launchAndClose,
     onPin = pinApp,
     selectedIdx = selectedIdx,
@@ -108,6 +112,7 @@ local function buildContext()
     onBackToDrawer = function()
       mode = "drawer"
       clearQuery()
+      clearFolderEdit()
       page = 1
       render()
     end,
@@ -141,6 +146,32 @@ local function buildContext()
       local pageSize = (layout.cols or 5) * (layout.rows or 4)
       page = math.floor((selectedIdx - 1) / pageSize) + 1
       saveAndRender()
+    end,
+    onSelectFolder = function(folderId)
+      local idx = layoutMod.findIndex(layout, folderId)
+      local item = idx and layout.items[idx]
+      if item and item.kind == "folder" then
+        editingFolderId = folderId
+        folderNameDraft = item.name or "Folder"
+        render()
+      end
+    end,
+    onFolderNameChange = function(val)
+      folderNameDraft = val or ""
+      render()
+    end,
+    onFolderNameCommit = function()
+      if editingFolderId then
+        local trimmed = noctalia.string.trim(folderNameDraft)
+        local finalName = (trimmed and trimmed ~= "") and trimmed or "Folder"
+        layoutMod.renameFolder(layout, editingFolderId, finalName)
+      end
+      clearFolderEdit()
+      render()
+    end,
+    onFolderNameCancel = function()
+      clearFolderEdit()
+      render()
     end,
   }
 end
@@ -263,6 +294,9 @@ end
 function onTrashDrop(payload)
   local kind, id = parseDragPayload(payload)
   if kind == "tile" and id and id ~= "" then
+    if id == editingFolderId then
+      clearFolderEdit()
+    end
     layoutMod.removeById(layout, id)
     render()
   end
@@ -274,6 +308,7 @@ function onOpen()
   selectedIdx = 1
   mode = "drawer"
   clearQuery()
+  clearFolderEdit()
   page = 1
 
   local cached, stale = apps.loadCache()
@@ -307,15 +342,6 @@ function onClose()
   selectedIdx = 1
   mode = "drawer"
   clearQuery()
+  clearFolderEdit()
   page = 1
-end
-
-
-function onConfigChanged()
-  local cfg = (noctalia.getConfig("paged_view") ~= false)
-  if layout.pagedView ~= cfg then
-    layout.pagedView = cfg
-    layoutMod.save(layout)
-  end
-  render()
 end

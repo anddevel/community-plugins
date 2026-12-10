@@ -18,11 +18,14 @@ function M.load()
       if data.showLabels == nil then
         data.showLabels = true
       end
+      if data.pagedView == nil then
+        data.pagedView = true
+      end
       return data
     end
   end
 
-  return { cols = 5, rows = 4, showLabels = true, items = {} }
+  return { cols = 5, rows = 4, showLabels = true, pagedView = true, items = {} }
 end
 
 
@@ -97,6 +100,19 @@ function M.removeById(layout, id)
   end
 
   table.remove(layout.items, idx)
+  M.save(layout)
+  return true
+end
+
+
+function M.renameFolder(layout, id, newName)
+  local idx = M.findIndex(layout, id)
+  local item = idx and layout.items[idx]
+  if not item or item.kind ~= "folder" then
+    return false
+  end
+
+  item.name = newName
   M.save(layout)
   return true
 end
