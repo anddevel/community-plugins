@@ -22,32 +22,18 @@ noctalia.state.watch("layout", function(newLayout)
 end)
 
 
-local function buildTile(item)
+local function buildTile(item, m)
   local tileKey = "tile-" .. item.id
   local isHovered = (hoveredKey == tileKey)
-  local showLabels = (layout.showLabels ~= false)
-  local iconSize = showLabels and 44 or 54
-
-  local children = {
-    tile.icon(apps, item, iconSize, false),
-  }
-
-  if showLabels then
-    table.insert(children, ui.label({
-      text = item.name,
-      fontSize = 11,
-      maxWidth = CELL_W - 8,
-      maxLines = 1,
-      textAlign = "center",
-      color = "on_surface",
-      shadow = true,
-    }))
-  end
+  local children = tile.content(apps, item, m, {
+    labelInset = 8,
+    shadow = true,
+  })
 
   return ui.column({
     key = tileKey,
-    width = CELL_W,
-    height = CELL_H,
+    width = m.cellW,
+    height = m.cellH,
     padding = 6,
     gap = 6,
     align = "center",
@@ -77,73 +63,74 @@ local function buildTile(item)
   }, children)
 end
 
-local function buildHomeRows(numRows, numCols)
-  local rows = {}
-  for r = 1, numRows do
-    local cells = {}
-    for c = 1, numCols do
-      local _, item = layoutMod.findAtCell(layout, r, c)
-      table.insert(cells, item and buildTile(item) or ui.box({
-        key = "e-" .. tostring(r) .. "-" .. tostring(c),
-        width = CELL_W,
-        height = CELL_H,
-      }))
-    end
-    table.insert(rows, ui.row({ key = "grow-" .. tostring(r), gap = CELL_GAP }, cells))
-  end
-  return rows
-end
-
-
-local function buildFolderRows(numCols)
-  local rows = {
-    ui.row({ key = "fhdr", gap = 8, align = "center" }, {
-      ui.button({
-        key = "fback",
-        glyph = "arrow-left",
-        variant = "ghost",
-        controlSize = "sm",
-        onClick = function()
-          openFolder = nil
-          update()
-        end,
-      }),
-      ui.label({ text = openFolder.name, fontSize = 14, fontWeight = "bold", flexGrow = 1 }),
-    }),
-  }
-
-  local idx = 1
-  local totalRows = math.max(1, math.ceil(#openFolder.items / numCols))
-  for r = 1, totalRows do
-    local cells = {}
-    for c = 1, numCols do
-      local sub = openFolder.items[idx]
-      table.insert(cells, sub and buildTile(sub) or ui.box({
-        key = "fe-" .. tostring(r) .. "-" .. tostring(c),
-        width = CELL_W,
-        height = CELL_H,
-      }))
-      idx += 1
-    end
-    table.insert(rows, ui.row({ key = "frow-" .. tostring(r), gap = CELL_GAP }, cells))
-  end
-
-  return rows
-end
-
 
 function update()
   local numCols = layout.cols or 5
   local numRows = layout.rows or 4
-  local gridW = (numCols * CELL_W) + ((numCols - 1) * CELL_GAP)
-  local gridH = (numRows * CELL_H) + ((numRows - 1) * CELL_GAP)
+  local showLabels = (layout.showLabels ~= false)
+  local viewport = {
+    width = (numCols * CELL_W) + ((numCols - 1) * CELL_GAP) + 16,
+    height = (numRows * CELL_H) + ((numRows - 1) * CELL_GAP) + 16,
+  }
 
-  local children = openFolder and buildFolderRows(numCols) or buildHomeRows(numRows, numCols)
+  if openFolder then
+    local folderGrid = tile.grid(viewport, {
+      keyPrefix = "folder",
+      cols = numCols,
+      rows = numRows,
+      totalRows = math.max(1, math.ceil(#openFolder.items / numCols)),
+      gap = CELL_GAP,
+      padding = 0,
+      minCell = CELL_W,
+      minIcon = 44,
+      showLabels = showLabels,
+      renderCell = function(_, _, idx, m)
+        local sub = openFolder.items[idx]
+        return sub and buildTile(sub, m) or nil
+      end,
+    })
 
-  desktopWidget.render(ui.column({
+    desktopWidget.render(ui.column({
+      gap = CELL_GAP,
+      padding = 8,
+      minWidth = viewport.width,
+      minHeight = viewport.height,
+    }, {
+      ui.row({ key = "fhdr", gap = 8, align = "center" }, {
+        ui.button({
+          key = "fback",
+          glyph = "arrow-left",
+          variant = "ghost",
+          controlSize = "sm",
+          onClick = function()
+            openFolder = nil
+            update()
+          end,
+        }),
+        ui.label({ text = openFolder.name, fontSize = 14, fontWeight = "bold", flexGrow = 1 }),
+      }),
+      folderGrid,
+    }))
+    return
+  end
+
+  local homeGrid = tile.grid(viewport, {
+    keyPrefix = "home",
+    cols = numCols,
+    rows = numRows,
     gap = CELL_GAP,
     padding = 8,
-    minWidth = gridW + 16,
-    minHeight = gridH + 16,
-  }, children))
+    minCell = CELL_W,
+    minIcon = 44,
+    showLabels = showLabels,
+    renderCell = function(r, c, _, m)
+      local _, item = layoutMod.findAtCell(layout, r, c)
+      return item and buildTile(item, m) or nil
+    end,
+  })
+
+  desktopWidget.render(ui.column({
+    minWidth = viewport.width,
+    minHeight = viewport.height,
+  }, { homeGrid }))
 end

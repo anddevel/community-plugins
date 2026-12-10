@@ -5,32 +5,23 @@ local M = {}
 local OUTER_PAD = 24
 local SECTION_GAP = 16
 local TILE_GAP = 12
+local GRID_PAD = 8
 local CHROME_H = 184
 
 
-local function buildTile(ctx, app, cellW, cellH, iconPx, fontPx, showLabels, isSelected)
-  local children = {
-    ctx.tile.icon(ctx.apps, app, iconPx, false),
-  }
-
-  if showLabels then
-    table.insert(children, ui.label({
-      text = app.name,
-      fontSize = fontPx,
-      maxWidth = cellW - 12,
-      maxLines = 1,
-      textAlign = "center",
-      color = isSelected and "on_primary_container" or "on_surface",
-    }))
-  end
+local function buildTile(ctx, app, m, isSelected)
+  local children = ctx.tile.content(ctx.apps, app, m, {
+    labelInset = 12,
+    labelColor = isSelected and "on_primary_container" or "on_surface",
+  })
 
   return ui.dragSource({
     key = "dapp-" .. app.id,
     dragType = "drawer_app",
     payload = "drawer_app|" .. app.id,
     grabCursor = false,
-    width = cellW,
-    height = cellH,
+    width = m.cellW,
+    height = m.cellH,
     align = "stretch",
     justify = "center",
     onClick = function()
@@ -38,8 +29,8 @@ local function buildTile(ctx, app, cellW, cellH, iconPx, fontPx, showLabels, isS
     end,
   }, {
     ui.column({
-      width = cellW,
-      height = cellH,
+      width = m.cellW,
+      height = m.cellH,
       padding = 6,
       gap = 6,
       align = "center",
@@ -70,43 +61,6 @@ local function buildPinDropZone(availW)
 end
 
 
-local function buildGrid(ctx, matches, numRows, numCols, startIdx, cellW, cellH, iconPx, fontPx, showLabels)
-  if ctx.loading then
-    return {
-      ui.label({ text = "Loading apps...", fontSize = 14, color = "on_surface_variant" }),
-    }
-  end
-
-  local rows = {}
-  local idx = startIdx
-
-  for r = 1, numRows do
-    local cells = {}
-    for c = 1, numCols do
-      local app = matches[idx]
-      if app then
-        local isSelected = (idx == ctx.selectedIdx)
-        table.insert(cells, buildTile(ctx, app, cellW, cellH, iconPx, fontPx, showLabels, isSelected))
-      else
-        table.insert(cells, ui.box({
-          key = "dempty-" .. tostring(r) .. "-" .. tostring(c),
-          width = cellW,
-          height = cellH,
-        }))
-      end
-      idx += 1
-    end
-
-    table.insert(rows, ui.row({
-      key = "drow-" .. tostring(r),
-      gap = TILE_GAP,
-    }, cells))
-  end
-
-  return rows
-end
-
-
 local function buildHeader(ctx, availW)
   return ui.row({ key = "drawer-hdr-wrap", justify = "center" }, {
     ui.row({
@@ -116,7 +70,7 @@ local function buildHeader(ctx, availW)
       align = "center",
     }, {
       ui.input({
-        key = "drawer-search",
+        key = "drawer-search-" .. tostring(ctx.searchGen or 0),
         value = ctx.query,
         placeholder = "Search apps... (Enter to launch)",
         focus = true,
@@ -179,37 +133,69 @@ function M.render(ctx, outW, outH)
   local numCols = ctx.layout.cols or 5
   local numRows = ctx.layout.rows or 4
   local showLabels = (ctx.layout.showLabels ~= false)
+  local isInfinite = (ctx.pagedView == false)
   local pageSize = numCols * numRows
 
   local matches = ctx.apps.filter(ctx.catalog, ctx.query)
   local totalPages = math.max(1, math.ceil(#matches / pageSize))
   local page = math.min(ctx.page, totalPages)
-  local startIdx = ((page - 1) * pageSize) + 1
+  local startIdx = isInfinite and 1 or (((page - 1) * pageSize) + 1)
+  local renderRows = isInfinite and math.max(1, math.ceil(#matches / numCols)) or numRows
 
-  local availW = math.max(360, outW - (OUTER_PAD * 2) - 36)
-  local availH = math.max(260, (outH or 800) - CHROME_H)
-  local cellW = math.max(72, math.floor((availW - ((numCols - 1) * TILE_GAP)) / numCols))
-  local cellH = math.max(72, math.floor((availH - ((numRows - 1) * TILE_GAP)) / numRows))
-  local iconPx = math.max(28, math.min(64, math.floor(math.min(cellW, cellH) * (showLabels and 0.38 or 0.48))))
-  local fontPx = (cellW < 90) and 10 or 12
+  local viewport = {
+    width = math.max(360, outW - (OUTER_PAD * 2) - 48),
+    height = math.max(260, (outH or 800) - CHROME_H),
+  }
+
+  local body
+  if ctx.loading then
+    body = ui.column({
+      key = "drawer-loading",
+      flexGrow = 1,
+      align = "center",
+      justify = "center",
+    }, {
+      ui.label({ text = "Loading apps...", fontSize = 14, color = "on_surface_variant" }),
+    })
+  else
+    body = ctx.tile.grid(viewport, {
+      keyPrefix = "drawer",
+      cols = numCols,
+      rows = numRows,
+      totalRows = renderRows,
+      gap = TILE_GAP,
+      padding = GRID_PAD,
+      minCell = 72,
+      minIcon = 28,
+      showLabels = showLabels,
+      scrollable = isInfinite,
+      flexGrow = 1,
+      renderCell = function(_, _, idx, m)
+        local matchIdx = startIdx + idx - 1
+        local app = matches[matchIdx]
+        if not app then
+          return nil
+        end
+        return buildTile(ctx, app, m, matchIdx == ctx.selectedIdx)
+      end,
+    })
+  end
+
+  local children = {
+    buildHeader(ctx, viewport.width),
+    buildPinDropZone(viewport.width),
+    body,
+  }
+  if not isInfinite then
+    table.insert(children, buildPager(ctx, page, totalPages))
+  end
 
   return ui.column({
     gap = SECTION_GAP,
     padding = OUTER_PAD,
     flexGrow = 1,
     align = "stretch",
-  }, {
-    buildHeader(ctx, availW),
-    buildPinDropZone(availW),
-    ui.column({
-      key = "drawer-grid",
-      flexGrow = 1,
-      gap = TILE_GAP,
-      align = "center",
-      justify = "center",
-    }, buildGrid(ctx, matches, numRows, numCols, startIdx, cellW, cellH, iconPx, fontPx, showLabels)),
-    buildPager(ctx, page, totalPages),
-  })
+  }, children)
 end
 
 

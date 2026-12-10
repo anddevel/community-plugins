@@ -10,7 +10,8 @@ function flush() {
     gsub(/[ \t]+$/, "", exec)
     gsub(/\t/, " ", name)
     gsub(/\t/, " ", icon)
-    print id "\t" name "\t" (icon != "" ? icon : id) "\t" exec
+    gsub(/\t/, " ", exec)
+    print id "\t" name "\t" (icon != "" ? icon : id) "\t" exec "\t" terminal
   }
 }
 FNR == 1 {
@@ -19,7 +20,7 @@ FNR == 1 {
   sub(/^.*\/applications\//, "", id)
   sub(/\.desktop$/, "", id)
   gsub(/\//, "-", id)
-  inMain = 0; hidden = 0; type = ""; name = ""; exec = ""; icon = ""
+  inMain = 0; hidden = 0; terminal = 0; type = ""; name = ""; exec = ""; icon = ""
 }
 /^\[/ { inMain = ($0 == "[Desktop Entry]"); next }
 !inMain { next }
@@ -27,14 +28,10 @@ FNR == 1 {
 /^Exec=/ && exec == "" { exec = substr($0, 6); next }
 /^Icon=/ && icon == "" { icon = substr($0, 6); next }
 /^Type=/ { type = substr($0, 6); next }
+/^Terminal=true$/ { terminal = 1; next }
 /^(NoDisplay|Hidden)=true$/ { hidden = 1; next }
 END { if (NR > 0) flush() }
 ]]
-
-
-local function useAppFinder()
-  return noctalia.getConfig("use_app_finder") == true
-end
 
 
 local function xdgDataHome()
@@ -47,12 +44,6 @@ end
 
 
 local function cachePath()
-  if useAppFinder() then
-    local env = noctalia.getenv("XDG_CACHE_HOME")
-    local base = (env and env ~= "") and env or noctalia.expandPath("~/.cache")
-    return base .. "/app-finder/apps.json"
-  end
-
   return noctalia.pluginDataDir() .. "/apps_cache.json"
 end
 
@@ -88,6 +79,7 @@ end
 
 local function saveLocalCache(apps)
   local payload = {
+    version = 2,
     mtime = latestDirMtime(),
     apps = apps,
   }
@@ -101,7 +93,7 @@ end
 local function parseTsvOutput(raw)
   local seen, out = {}, {}
   for line in string.gmatch(raw, "[^\r\n]+") do
-    local id, name, icon, exec = string.match(line, "([^\t]+)\t([^\t]+)\t([^\t]+)\t(.+)")
+    local id, name, icon, exec, term = string.match(line, "([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([01])")
     if id and not seen[id] then
       seen[id] = true
       table.insert(out, {
@@ -109,6 +101,7 @@ local function parseTsvOutput(raw)
         name = name,
         icon = icon,
         exec = exec,
+        terminal = (term == "1"),
       })
     end
   end
@@ -121,25 +114,25 @@ local function parseTsvOutput(raw)
 end
 
 
-local function toDesktopId(id)
-  if string.sub(id, -8) == ".desktop" then
-    return id
-  end
-  return id .. ".desktop"
-end
-
-
-local function buildLaunchCommand(item)
-  local appId = item.appId or item.id
-  if noctalia.getConfig("use_uwsm") == true then
-    return { "uwsm-app", "--", toDesktopId(appId) }
+local function applyCustomLaunchCommand(cmd)
+  local custom = noctalia.getSetting("shell.launch_apps_custom_command")
+  if type(custom) ~= "string" then
+    return cmd
   end
 
-  if item.exec and item.exec ~= "" then
-    return { "sh", "-c", item.exec }
+  local trimmed = string.match(custom, "^%s*(.-)%s*$")
+  if not trimmed or trimmed == "" then
+    return cmd
   end
 
-  return { "gtk-launch", appId }
+  if string.find(trimmed, "%$CMD") then
+    local replaced = string.gsub(trimmed, "%$CMD", function()
+      return cmd
+    end)
+    return replaced
+  end
+
+  return trimmed .. " " .. cmd
 end
 
 
@@ -159,7 +152,7 @@ function M.loadCache()
     return nil, true
   end
 
-  local stale = (tonumber(data.mtime) or 0) < latestDirMtime()
+  local stale = (data.version ~= 2) or ((tonumber(data.mtime) or 0) < latestDirMtime())
   return data.apps, stale
 end
 
@@ -186,18 +179,6 @@ end
 
 
 function M.scanAsync(onDone)
-  if useAppFinder() then
-    noctalia.runAsync({ "app-finder", "--update-only" }, function(res)
-      local out = res and res.stdout and string.match(res.stdout, "^%s*(.-)%s*$") or ""
-      if out == "updated" then
-        onDone(M.loadCache(), true)
-      else
-        onDone(nil, false)
-      end
-    end)
-    return
-  end
-
   local dirs = {}
   for _, d in ipairs(getXdgAppDirs()) do
     if noctalia.fileInfo(d) then
@@ -253,7 +234,16 @@ function M.launch(item)
     return
   end
 
-  noctalia.runAsync(buildLaunchCommand(item))
+  if item.exec and item.exec ~= "" then
+    if item.terminal == true then
+      noctalia.runInTerminal(item.exec)
+    else
+      noctalia.runAsync({ "sh", "-c", applyCustomLaunchCommand(item.exec) })
+    end
+    return
+  end
+
+  noctalia.runAsync({ "gtk-launch", appId })
 end
 
 

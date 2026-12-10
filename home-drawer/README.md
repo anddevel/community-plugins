@@ -24,10 +24,10 @@ noctalia msg panel-toggle anddevel/home-drawer:drawer
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
-| `use_app_finder` | `bool` | `false` | Use the external `app-finder` binary for faster application scanning (must be installed separately). |
-| `use_uwsm` | `bool` | `false` | Run launched applications as systemd user scopes via `uwsm-app` instead of direct `exec`. |
+| `paged_view` | `bool` | `true` | Display apps in pages instead of continuous scrolling. |
 
 ## Notes
 
-- Flatpak and standard XDG `.desktop` applications are supported.
-- Both `app-finder` and `uwsm-app` are optional external dependencies; when disabled, built-in XDG scanning and direct command execution are used.
+- Flatpak and standard XDG `.desktop` applications are supported, including `Terminal=true` apps launched via Noctalia's configured terminal.
+- Launches respect Noctalia's shell-wide `shell.launch_apps_custom_command` setting (e.g. `uwsm-app -- $CMD`).
+- `gtk-launch` is used only as a fallback if a saved/cached entry has no `Exec` command.

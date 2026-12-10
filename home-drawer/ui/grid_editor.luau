@@ -7,32 +7,21 @@ local CATALOG_W = 280
 local GAP = 12
 
 
-local function buildTile(ctx, item, cellW, cellH, iconPx, fontPx, showLabels)
-  local children = {
-    ctx.tile.icon(ctx.apps, item, showLabels and iconPx or (iconPx + 6), false),
-  }
-
-  if showLabels then
-    table.insert(children, ui.label({
-      text = item.name,
-      fontSize = fontPx,
-      maxWidth = cellW - 10,
-      maxLines = 1,
-      textAlign = "center",
-      color = "on_surface",
-    }))
-  end
+local function buildTile(ctx, item, m)
+  local children = ctx.tile.content(ctx.apps, item, m, {
+    cellW = m.cellW - 6,
+  })
 
   return ui.dragSource({
     key = "drag-" .. item.id,
     dragType = "tile",
     payload = "tile|" .. item.id,
-    width = cellW - 6,
-    height = cellH - 6,
+    width = m.cellW - 6,
+    height = m.cellH - 6,
   }, {
     ui.column({
-      width = cellW - 6,
-      height = cellH - 6,
+      width = m.cellW - 6,
+      height = m.cellH - 6,
       padding = 4,
       gap = 4,
       align = "center",
@@ -44,12 +33,12 @@ local function buildTile(ctx, item, cellW, cellH, iconPx, fontPx, showLabels)
 end
 
 
-local function buildCell(ctx, r, c, cellW, cellH, iconPx, fontPx, showLabels)
+local function buildCell(ctx, r, c, m)
   local _, item = ctx.layoutMod.findAtCell(ctx.layout, r, c)
   local content = {}
 
   if item then
-    table.insert(content, buildTile(ctx, item, cellW, cellH, iconPx, fontPx, showLabels))
+    table.insert(content, buildTile(ctx, item, m))
   end
 
   return ui.dropZone({
@@ -57,8 +46,8 @@ local function buildCell(ctx, r, c, cellW, cellH, iconPx, fontPx, showLabels)
     accepts = { "tile", "catalog" },
     value = tostring(r) .. ":" .. tostring(c),
     onDrop = "onGridDrop",
-    width = cellW,
-    height = cellH,
+    width = m.cellW,
+    height = m.cellH,
     radius = 12,
     fill = "surface_container/0.5",
     border = "outline_variant/0.35",
@@ -72,30 +61,27 @@ end
 local function buildGrid(ctx, outW, outH, showLabels)
   local numCols = ctx.layout.cols or 5
   local numRows = ctx.layout.rows or 4
+  local viewport = {
+    width = math.max(320, outW - (OUTER_PAD * 2) - BODY_GAP - CATALOG_W - 24),
+    height = math.max(240, (outH or 800) - (OUTER_PAD * 2) - 96),
+  }
 
-  local availW = math.max(320, outW - (OUTER_PAD * 2) - BODY_GAP - CATALOG_W - 24)
-  local availH = math.max(240, (outH or 800) - (OUTER_PAD * 2) - 96)
-  local cellW = math.max(52, math.floor((availW - ((numCols - 1) * GAP)) / numCols) - 2)
-  local cellH = math.max(52, math.floor((availH - ((numRows - 1) * GAP)) / numRows) - 2)
-  local iconPx = math.max(24, math.min(64, math.floor(math.min(cellW, cellH) * (showLabels and 0.38 or 0.48))))
-  local fontPx = (cellW < 80) and 10 or 12
-
-  local rows = {}
-  for r = 1, numRows do
-    local cells = {}
-    for c = 1, numCols do
-      table.insert(cells, buildCell(ctx, r, c, cellW, cellH, iconPx, fontPx, showLabels))
-    end
-    table.insert(rows, ui.row({ key = "erow-" .. tostring(r), gap = GAP }, cells))
-  end
-
-  return ui.column({
-    key = "grid-col",
-    flexGrow = 1,
+  local grid = ctx.tile.grid(viewport, {
+    keyPrefix = "edit",
+    cols = numCols,
+    rows = numRows,
     gap = GAP,
-    align = "center",
+    minCell = 52,
+    minIcon = 24,
+    showLabels = showLabels,
+    flexGrow = 1,
     justify = "center",
-  }, rows)
+    renderCell = function(r, c, _, m)
+      return buildCell(ctx, r, c, m)
+    end,
+  })
+
+  return grid
 end
 
 
@@ -126,7 +112,7 @@ local function buildCatalog(ctx)
 
   return ui.column({ key = "catalog-col", width = CATALOG_W, gap = 8 }, {
     ui.input({
-      key = "edit-search",
+      key = "edit-search-" .. tostring(ctx.searchGen or 0),
       value = ctx.query,
       placeholder = "Search apps to drag...",
       onChange = ctx.onQueryChange,
@@ -181,6 +167,14 @@ local function buildHeader(ctx, showLabels)
         key = "labels-toggle",
         checked = showLabels,
         onChange = ctx.onToggleLabels,
+      }),
+    }),
+    ui.row({ key = "pages-ctrl", gap = 6, align = "center" }, {
+      ui.label({ text = "Pages", fontSize = 12 }),
+      ui.toggle({
+        key = "pages-toggle",
+        checked = ctx.pagedView ~= false,
+        onChange = ctx.onTogglePagedView,
       }),
     }),
     buildTrashZone(),

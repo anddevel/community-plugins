@@ -12,7 +12,22 @@ local catalog = {}
 local loading = false
 local mode = "drawer"
 local query = ""
+local searchGen = 0
 local page = 1
+
+
+local function clearQuery()
+  query = ""
+  searchGen += 1
+end
+
+
+local function isPagedView()
+  if layout.pagedView ~= nil then
+    return layout.pagedView == true
+  end
+  return noctalia.getConfig("paged_view") ~= false
+end
 
 
 local function saveAndRender()
@@ -66,7 +81,9 @@ local function buildContext()
     catalog = catalog,
     loading = loading,
     query = query,
+    searchGen = searchGen,
     page = page,
+    pagedView = isPagedView(),
     onLaunch = launchAndClose,
     onPin = pinApp,
     selectedIdx = selectedIdx,
@@ -85,12 +102,12 @@ local function buildContext()
     end,
     onOpenEditor = function()
       mode = "editor"
-      query = ""
+      clearQuery()
       render()
     end,
     onBackToDrawer = function()
       mode = "drawer"
-      query = ""
+      clearQuery()
       page = 1
       render()
     end,
@@ -113,6 +130,16 @@ local function buildContext()
       else
         layout.showLabels = (layout.showLabels == false)
       end
+      saveAndRender()
+    end,
+    onTogglePagedView = function(val)
+      if type(val) == "boolean" then
+        layout.pagedView = val
+      else
+        layout.pagedView = not isPagedView()
+      end
+      local pageSize = (layout.cols or 5) * (layout.rows or 4)
+      page = math.floor((selectedIdx - 1) / pageSize) + 1
       saveAndRender()
     end,
   }
@@ -144,11 +171,19 @@ function onKey(chord, pressed)
   elseif chord == "Up" then
     selectedIdx = math.max(1, selectedIdx - cols)
   elseif chord == "Page_Down" then
-    page = math.min(totalPages, page + 1)
-    selectedIdx = math.min(total, ((page - 1) * pageSize) + 1)
+    if not isPagedView() then
+      selectedIdx = math.min(total, selectedIdx + pageSize)
+    else
+      page = math.min(totalPages, page + 1)
+      selectedIdx = math.min(total, ((page - 1) * pageSize) + 1)
+    end
   elseif chord == "Page_Up" then
-    page = math.max(1, page - 1)
-    selectedIdx = ((page - 1) * pageSize) + 1
+    if not isPagedView() then
+      selectedIdx = math.max(1, selectedIdx - pageSize)
+    else
+      page = math.max(1, page - 1)
+      selectedIdx = ((page - 1) * pageSize) + 1
+    end
   elseif chord == "Return" then
     local target = matches[selectedIdx] or matches[1]
     if target then
@@ -176,7 +211,7 @@ function onDrawerDrop(payload)
   end
 
   mode = "editor"
-  query = ""
+  clearQuery()
   render()
 end
 
@@ -238,7 +273,7 @@ function onOpen()
   layout = layoutMod.load()
   selectedIdx = 1
   mode = "drawer"
-  query = ""
+  clearQuery()
   page = 1
 
   local cached, stale = apps.loadCache()
@@ -271,6 +306,16 @@ end
 function onClose()
   selectedIdx = 1
   mode = "drawer"
-  query = ""
+  clearQuery()
   page = 1
+end
+
+
+function onConfigChanged()
+  local cfg = (noctalia.getConfig("paged_view") ~= false)
+  if layout.pagedView ~= cfg then
+    layout.pagedView = cfg
+    layoutMod.save(layout)
+  end
+  render()
 end

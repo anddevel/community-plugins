@@ -1,7 +1,7 @@
 id = "anddevel/home-drawer"
 name = "Home Drawer"
 version = "1.0.0"
-plugin_api = 43
+plugin_api = 51
 author = "anddevel"
 license = "MIT"
 icon = "apps"
@@ -10,18 +10,11 @@ tags = ["desktop", "launcher", "panel"]
 dependencies = []
 
 [[setting]]
-key = "use_app_finder"
+key = "paged_view"
 type = "bool"
-label_key = "settings.use_app_finder.label"
-description_key = "settings.use_app_finder.description"
-default = false
-
-[[setting]]
-key = "use_uwsm"
-type = "bool"
-label_key = "settings.use_uwsm.label"
-description_key = "settings.use_uwsm.description"
-default = false
+label_key = "settings.paged_view.label"
+description_key = "settings.paged_view.description"
+default = true
 
 [[desktop_widget]]
 id = "widget"

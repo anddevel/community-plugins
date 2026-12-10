@@ -76,6 +76,7 @@ function M.makeAppTile(app, r, c)
     name = app.name,
     icon = app.icon,
     exec = app.exec,
+    terminal = (app.terminal == true),
     row = r,
     col = c,
   }
