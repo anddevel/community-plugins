@@ -44,6 +44,14 @@ entry = "bar_widget.luau"
   step = 1
   visible_when = { key = "style", values = ["pill"] }
 
+  [[widget.setting]]
+  key = "pill_color"
+  type = "color"
+  label_key = "bar.settings.pill_color.label"
+  description_key = "bar.settings.pill_color.description"
+  default = "on_surface"
+  visible_when = { key = "style", values = ["pill"] }
+
 [[desktop_widget]]
 id = "widget"
 entry = "home_widget.luau"

@@ -17,11 +17,14 @@ local page = 1
 local editingFolderId = nil
 local folderNameDraft = ""
 local drawerContextMenu = nil
+local editorContextMenu = nil
 local drawerMenuHoveredKey = nil
+local launchedThisOpen = false
 
 
 local function clearContextMenu()
   drawerContextMenu = nil
+  editorContextMenu = nil
   drawerMenuHoveredKey = nil
 end
 
@@ -50,6 +53,10 @@ end
 
 
 local function launchAndClose(app, opts)
+  if launchedThisOpen then
+    return
+  end
+  launchedThisOpen = true
   local o = opts and {
     workDir = opts.workDir,
     discreteGpu = opts.discreteGpu,
@@ -80,8 +87,30 @@ local function openAppContextMenu(app, r, c)
   end
 
   local entry = apps.getDesktopEntry(app.id)
+  editorContextMenu = nil
   drawerContextMenu = {
     app = app,
+    entry = entry,
+    row = r or 1,
+    col = c or 1,
+  }
+  drawerMenuHoveredKey = nil
+  render()
+end
+
+
+local function openEditorContextMenu(item, r, c)
+  if not item then
+    return
+  end
+
+  local entry = nil
+  if item.kind ~= "folder" then
+    entry = apps.getDesktopEntry(item.appId or item.id)
+  end
+  drawerContextMenu = nil
+  editorContextMenu = {
+    item = item,
     entry = entry,
     row = r or 1,
     col = c or 1,
@@ -124,18 +153,39 @@ local function buildContext()
     editingFolderId = editingFolderId,
     folderNameDraft = folderNameDraft,
     contextMenu = drawerContextMenu,
+    editorContextMenu = editorContextMenu,
     menuHoveredKey = drawerMenuHoveredKey,
+    onTileHover = function(_, matchIdx, isOver)
+      if drawerContextMenu ~= nil or not isOver or not matchIdx then
+        return
+      end
+      if selectedIdx ~= matchIdx then
+        selectedIdx = matchIdx
+        render()
+      end
+    end,
     onLaunch = function(app, opts)
       clearContextMenu()
       launchAndClose(app, opts)
     end,
     onPin = pinApp,
     onContextMenu = openAppContextMenu,
+    onEditorContextMenu = openEditorContextMenu,
     onCloseContextMenu = function()
-      if drawerContextMenu ~= nil or drawerMenuHoveredKey ~= nil then
+      if drawerContextMenu ~= nil or editorContextMenu ~= nil or drawerMenuHoveredKey ~= nil then
         clearContextMenu()
         render()
       end
+    end,
+    onRemoveItem = function(itemId)
+      clearContextMenu()
+      if itemId and itemId == editingFolderId then
+        clearFolderEdit()
+      end
+      if itemId then
+        layoutMod.removeById(layout, itemId)
+      end
+      render()
     end,
     onMenuHover = function(nextKey)
       if drawerMenuHoveredKey ~= nextKey then
@@ -157,7 +207,12 @@ local function buildContext()
     end,
     onPinFromMenu = function(app)
       clearContextMenu()
-      pinApp(app)
+      if app then
+        layoutMod.pinToFirstEmpty(layout, app)
+      end
+      mode = "editor"
+      clearQuery()
+      render()
     end,
     selectedIdx = selectedIdx,
     onQueryChange = function(val)
@@ -201,10 +256,17 @@ local function buildContext()
       render()
     end,
     onAdjustGrid = function(dCols, dRows)
+      clearContextMenu()
       layoutMod.adjustGrid(layout, dCols, dRows)
       render()
     end,
+    onAdjustIconSize = function(delta)
+      clearContextMenu()
+      layoutMod.adjustIconSize(layout, delta)
+      render()
+    end,
     onToggleLabels = function(val)
+      clearContextMenu()
       if type(val) == "boolean" then
         layout.showLabels = val
       else
@@ -213,6 +275,7 @@ local function buildContext()
       saveAndRender()
     end,
     onTogglePagedView = function(val)
+      clearContextMenu()
       if type(val) == "boolean" then
         layout.pagedView = val
       else
@@ -223,6 +286,7 @@ local function buildContext()
       saveAndRender()
     end,
     onSelectFolder = function(folderId)
+      clearContextMenu()
       local idx = layoutMod.findIndex(layout, folderId)
       local item = idx and layout.items[idx]
       if item and item.kind == "folder" then
@@ -314,23 +378,6 @@ function onKey(chord, pressed, repeated)
 end
 
 
-function onDrawerDrop(payload)
-  local kind, id = parseDragPayload(payload)
-  if kind ~= "drawer_app" or not id then
-    return
-  end
-
-  local app = apps.findById(catalog, id)
-  if app then
-    layoutMod.pinToFirstEmpty(layout, app)
-  end
-
-  mode = "editor"
-  clearQuery()
-  render()
-end
-
-
 function render()
   local outW, outH = tile.focusedOutputSize()
   local ctx = buildContext()
@@ -369,6 +416,7 @@ function onGridDrop(payload, target)
   end
 
   if incoming then
+    clearContextMenu()
     layoutMod.placeIncoming(layout, incoming, r, c, srcRow, srcCol)
     saveAndRender()
   end
@@ -378,6 +426,7 @@ end
 function onTrashDrop(payload)
   local kind, id = parseDragPayload(payload)
   if kind == "tile" and id and id ~= "" then
+    clearContextMenu()
     if id == editingFolderId then
       clearFolderEdit()
     end
@@ -390,6 +439,7 @@ end
 function onOpen()
   layout = layoutMod.load()
   selectedIdx = 1
+  launchedThisOpen = false
   local pendingMode = noctalia.state.get("pending_mode")
   if pendingMode == "editor" then
     noctalia.state.set("pending_mode", nil)
@@ -431,9 +481,15 @@ end
 
 function onClose()
   selectedIdx = 1
+  launchedThisOpen = false
   mode = "drawer"
   clearQuery()
   clearFolderEdit()
   clearContextMenu()
   page = 1
+end
+
+
+function onConfigChanged()
+  render()
 end

@@ -6,7 +6,7 @@ local OUTER_PAD = 24
 local SECTION_GAP = 16
 local TILE_GAP = 12
 local GRID_PAD = 8
-local CHROME_H = 184
+local CHROME_H = 140
 local MENU_W = 240
 local MENU_ROW_H = 34
 local MENU_GAP = 2
@@ -16,78 +16,137 @@ local MENU_SEP_H = 9
 local MENU_MAX_H = 320
 
 
-local function getCornerRadiusScale()
-  if type(noctalia.getSetting) ~= "function" then
-    return 1.0
+local function getMenuMetrics(sc, maxW, maxH)
+  local fontPx = sc.sf(13)
+  local widthScale = math.max(sc.ui, sc.ui * sc.font)
+  local width = math.max(160, math.floor((MENU_W * widthScale) + 0.5))
+  if maxW then
+    width = math.min(width, math.max(140, maxW))
   end
-  local ok, raw = pcall(noctalia.getSetting, "shell.corner_radius_scale")
-  local n = ok and tonumber(raw) or nil
-  if not n then
-    return 1.0
+
+  local menuMaxH = math.max(180, math.floor((MENU_MAX_H * widthScale) + 0.5))
+  if maxH then
+    menuMaxH = math.min(menuMaxH, math.max(120, maxH))
   end
-  return math.max(0.0, math.min(3.0, n))
+
+  return {
+    width = width,
+    rowH = math.max(sc.s(MENU_ROW_H), fontPx + sc.s(16)),
+    hdrH = math.max(sc.s(MENU_HDR_H), fontPx + sc.s(16)),
+    gap = sc.s(MENU_GAP),
+    cardGap = sc.s(4),
+    pad = sc.s(MENU_PAD),
+    rowPadH = sc.s(8),
+    rowGap = sc.s(8),
+    hdrPadH = sc.s(4),
+    hdrGap = sc.s(6),
+    sepH = sc.s(MENU_SEP_H),
+    maxH = menuMaxH,
+    margin = sc.s(8),
+    fontPx = fontPx,
+    hdrIconPx = sc.s(20),
+    rowImgPx = sc.s(18),
+    rowGlyphPx = sc.s(16),
+    closeBtnPx = sc.s(26),
+    cardRadius = sc.sr(12),
+    rowRadius = sc.sr(8),
+    imgRadius = sc.sr(4),
+  }
 end
 
 
-local function buildTile(ctx, app, m, isSelected, r, c)
+local function computeTilePill(ctx, m, sc)
+  local fontPx = sc.sf(12)
+  local labelReserve = m.showLabels and (fontPx + sc.s(12)) or 0
+  local maxCellIcon = math.max(16, math.min(m.cellW - sc.s(12), m.cellH - sc.s(12) - labelReserve))
+  local tileIconPx = ctx.tile.iconPx(ctx.layout.iconSize, sc.ui, maxCellIcon)
+  local pillW, pillH, pad, tileGap = ctx.tile.tilePillSize(tileIconPx, fontPx, sc)
+  local tileW = math.min(m.cellW, pillW)
+  local tileH = math.min(m.cellH, pillH)
+  return tileIconPx, fontPx, tileW, tileH, pad, tileGap
+end
+
+
+local function buildTile(ctx, app, m, isSelected, r, c, sc, matchIdx)
+  local tileIconPx, fontPx, tileW, tileH, pad, tileGap = computeTilePill(ctx, m, sc)
+  local isHighlighted = isSelected
+  local pillFill = isHighlighted and "primary_container/0.75" or "primary_container/0"
   local children = ctx.tile.content(ctx.apps, app, m, {
-    labelInset = 12,
-    labelColor = isSelected and "on_primary_container" or "on_surface",
+    iconPx = tileIconPx,
+    iconRadius = sc.sr(10),
+    cellW = tileW,
+    fontPx = fontPx,
+    labelInset = sc.s(8),
+    labelColor = isHighlighted and "on_primary_container" or "on_surface",
   })
 
-  return ui.dragSource({
-    key = "dapp-" .. app.id,
-    dragType = "drawer_app",
-    payload = "drawer_app|" .. app.id,
-    grabCursor = false,
-    width = m.cellW,
-    height = m.cellH,
-    align = "stretch",
+  local function handleHover(state)
+    if ctx.contextMenu ~= nil or not ctx.onTileHover then
+      return
+    end
+    local isOver = (state == "true" or state == true)
+    ctx.onTileHover(app.id, matchIdx, isOver)
+  end
+
+  local function handleClick()
+    if ctx.contextMenu ~= nil then
+      ctx.onCloseContextMenu()
+      return
+    end
+    ctx.onLaunch(app)
+  end
+
+  local visualNode = ui.column({
+    key = "dapp-visual-" .. app.id,
+    width = tileW,
+    height = tileH,
+    padding = pad,
+    gap = tileGap,
+    align = "center",
     justify = "center",
-  }, {
-    ui.column({
+    clip = true,
+  }, children)
+
+  local hitNode = ui.button({
+    key = "dapp-hit-" .. app.id,
+    width = tileW,
+    height = tileH,
+    variant = "ghost",
+    opacity = 0.001,
+    onHover = handleHover,
+    onClick = handleClick,
+    onRightClick = ctx.onContextMenu and function()
+      ctx.onContextMenu(app, r, c)
+    end or nil,
+  })
+
+  local tileNode = ui.column({
+    key = "dapp-" .. app.id,
+    width = tileW,
+    height = tileH,
+    gap = -tileH,
+    radius = sc.sr(14),
+    clip = true,
+    fill = pillFill,
+    border = isHighlighted and "primary/0.85" or "primary/0",
+    borderWidth = isHighlighted and 1 or 0,
+  }, { visualNode, hitNode })
+
+  if m.cellW > tileW or m.cellH > tileH then
+    return ui.column({
+      key = "dapp-slot-" .. app.id,
       width = m.cellW,
       height = m.cellH,
-      gap = -m.cellH,
-      radius = 14,
-      clip = true,
-      fill = isSelected and "primary_container/0.75" or nil,
-      border = isSelected and "primary/0.85" or nil,
-      borderWidth = isSelected and 1 or 0,
-    }, {
-      ui.column({
-        key = "dapp-visual-" .. app.id,
-        width = m.cellW,
-        height = m.cellH,
-        padding = 6,
-        gap = 6,
-        align = "center",
-        justify = "center",
-        clip = true,
-      }, children),
-      ui.button({
-        key = "dapp-hit-" .. app.id,
-        width = m.cellW,
-        height = m.cellH,
-        variant = "ghost",
-        opacity = 0.001,
-        onClick = function()
-          if ctx.contextMenu ~= nil then
-            ctx.onCloseContextMenu()
-            return
-          end
-          ctx.onLaunch(app)
-        end,
-        onRightClick = ctx.onContextMenu and function()
-          ctx.onContextMenu(app, r, c)
-        end or nil,
-      }),
-    }),
-  })
+      align = "center",
+      justify = "center",
+    }, { tileNode })
+  end
+
+  return tileNode
 end
 
 
-local function buildMenuItems(ctx, menu)
+local function buildMenuItems(ctx, menu, mm)
   local app = menu.app
   local entry = menu.entry
   local entries = {
@@ -106,7 +165,7 @@ local function buildMenuItems(ctx, menu)
       table.insert(entries, {
         id = "xdg-" .. action.id,
         glyph = "bolt",
-        imagePath = action.icon and ctx.apps.resolveIcon(action.icon, 16) or nil,
+        imagePath = action.icon and ctx.apps.resolveIcon(action.icon, mm.rowImgPx) or nil,
         label = action.name,
         onSelect = function()
           ctx.onLaunchAction(app, action, entry)
@@ -154,28 +213,28 @@ local function buildMenuItems(ctx, menu)
 end
 
 
-local function buildMenuRow(ctx, spec, rowRadius, imgRadius)
+local function buildMenuRow(ctx, spec, mm)
   local rowKey = "drawer-ctx-row-" .. spec.id
   local isHovered = (ctx.menuHoveredKey == rowKey)
   local iconNode
   if spec.imagePath then
-    iconNode = ui.image({ path = spec.imagePath, width = 18, height = 18, radius = imgRadius, fit = "contain" })
+    iconNode = ui.image({ path = spec.imagePath, width = mm.rowImgPx, height = mm.rowImgPx, radius = mm.imgRadius, fit = "contain" })
   else
     iconNode = ui.glyph({
       name = spec.glyph or "bolt",
-      size = 16,
+      size = mm.rowGlyphPx,
       color = "on_surface_variant",
     })
   end
 
   return ui.row({
     key = rowKey,
-    height = MENU_ROW_H,
-    paddingH = 8,
-    gap = 8,
+    height = mm.rowH,
+    paddingH = mm.rowPadH,
+    gap = mm.rowGap,
     align = "center",
-    radius = rowRadius,
-    fill = isHovered and "surface_container_highest/0.65" or nil,
+    radius = mm.rowRadius,
+    fill = isHovered and "surface_container_highest/0.65" or "surface_container_highest/0",
     onHover = function(state)
       local isOver = (state == "true" or state == true)
       ctx.onMenuHover(isOver and rowKey or nil)
@@ -185,7 +244,7 @@ local function buildMenuRow(ctx, spec, rowRadius, imgRadius)
     iconNode,
     ui.label({
       text = spec.label,
-      fontSize = 13,
+      fontSize = mm.fontPx,
       maxLines = 1,
       flexGrow = 1,
       color = "on_surface",
@@ -194,40 +253,37 @@ local function buildMenuRow(ctx, spec, rowRadius, imgRadius)
 end
 
 
-local function buildContextMenuOverlay(ctx, menu, viewport, m, isInfinite)
-  local radiusScale = getCornerRadiusScale()
-  local cardRadius = math.max(0, math.floor((12 * radiusScale) + 0.5))
-  local rowRadius = math.max(0, math.floor((8 * radiusScale) + 0.5))
-  local imgRadius = math.max(0, math.floor((4 * radiusScale) + 0.5))
+local function buildContextMenuOverlay(ctx, menu, viewport, m, isInfinite, sc)
+  local mm = getMenuMetrics(sc, viewport.width - (sc.s(8) * 2), viewport.height - (sc.s(8) * 2))
 
-  local entries = buildMenuItems(ctx, menu)
+  local entries = buildMenuItems(ctx, menu, mm)
   local bodyNodes = {}
   local bodyContentH = 0
   local sepIdx = 0
 
   for i, spec in ipairs(entries) do
     if i > 1 then
-      bodyContentH = bodyContentH + MENU_GAP
+      bodyContentH = bodyContentH + mm.gap
     end
     if spec.kind == "separator" then
       sepIdx = sepIdx + 1
       table.insert(bodyNodes, ui.column({
         key = "drawer-ctx-sep-" .. tostring(sepIdx),
-        height = MENU_SEP_H,
+        height = mm.sepH,
         justify = "center",
       }, {
         ui.separator({ orientation = "horizontal", color = "outline_variant", opacity = 0.3 }),
       }))
-      bodyContentH = bodyContentH + MENU_SEP_H
+      bodyContentH = bodyContentH + mm.sepH
     else
-      table.insert(bodyNodes, buildMenuRow(ctx, spec, rowRadius, imgRadius))
-      bodyContentH = bodyContentH + MENU_ROW_H
+      table.insert(bodyNodes, buildMenuRow(ctx, spec, mm))
+      bodyContentH = bodyContentH + mm.rowH
     end
   end
 
-  local chromeH = (MENU_PAD * 2) + MENU_HDR_H + 8 + 1
-  local maxCardH = math.min(MENU_MAX_H, viewport.height - 16)
-  local maxListH = math.max(MENU_ROW_H, maxCardH - chromeH)
+  local chromeH = (mm.pad * 2) + mm.hdrH + (mm.cardGap * 2) + 1
+  local maxCardH = mm.maxH
+  local maxListH = math.max(mm.rowH, maxCardH - chromeH)
   local needsScroll = (bodyContentH > maxListH)
   local listH = needsScroll and maxListH or bodyContentH
   local menuH = chromeH + listH
@@ -237,23 +293,23 @@ local function buildContextMenuOverlay(ctx, menu, viewport, m, isInfinite)
     bodyNode = ui.scroll({
       key = "drawer-ctx-scroll",
       height = listH,
-      gap = MENU_GAP,
+      gap = mm.gap,
       align = "stretch",
     }, bodyNodes)
   else
     bodyNode = ui.column({
       key = "drawer-ctx-list",
-      gap = MENU_GAP,
+      gap = mm.gap,
       align = "stretch",
     }, bodyNodes)
   end
 
   local menuCard = ui.column({
     key = "drawer-ctx-menu",
-    width = MENU_W,
-    padding = MENU_PAD,
-    gap = 4,
-    radius = cardRadius,
+    width = mm.width,
+    padding = mm.pad,
+    gap = mm.cardGap,
+    radius = mm.cardRadius,
     fill = "surface_container",
     border = "outline_variant/0.6",
     borderWidth = 1,
@@ -261,15 +317,15 @@ local function buildContextMenuOverlay(ctx, menu, viewport, m, isInfinite)
   }, {
     ui.row({
       key = "drawer-ctx-hdr",
-      height = MENU_HDR_H,
-      paddingH = 4,
-      gap = 6,
+      height = mm.hdrH,
+      paddingH = mm.hdrPadH,
+      gap = mm.hdrGap,
       align = "center",
     }, {
-      ctx.tile.icon(ctx.apps, menu.app, 20, false),
+      ctx.tile.icon(ctx.apps, menu.app, mm.hdrIconPx, false, mm.imgRadius),
       ui.label({
         text = menu.app.name or "",
-        fontSize = 13,
+        fontSize = mm.fontPx,
         fontWeight = "bold",
         maxLines = 1,
         flexGrow = 1,
@@ -280,8 +336,8 @@ local function buildContextMenuOverlay(ctx, menu, viewport, m, isInfinite)
         glyph = "x",
         variant = "ghost",
         controlSize = "sm",
-        width = 26,
-        height = 26,
+        width = mm.closeBtnPx,
+        height = mm.closeBtnPx,
         onClick = ctx.onCloseContextMenu,
       }),
     }),
@@ -289,27 +345,29 @@ local function buildContextMenuOverlay(ctx, menu, viewport, m, isInfinite)
     bodyNode,
   })
 
+  local _, _, tileW, tileH = computeTilePill(ctx, m, sc)
   local gridOriginX = math.max(0, math.floor((viewport.width - m.gridW) / 2))
   local cellX = gridOriginX + ((menu.col - 1) * (m.cellW + m.gap))
-  local rightX = cellX + m.cellW + 6
-  local leftX = cellX - MENU_W - 6
+  local tileX = cellX + math.floor((m.cellW - tileW) / 2)
+  local rightX = tileX + tileW + sc.s(6)
+  local leftX = tileX - mm.width - sc.s(6)
   local menuX
-  if rightX + MENU_W <= viewport.width - 8 then
+  if rightX + mm.width <= viewport.width - mm.margin then
     menuX = rightX
-  elseif leftX >= 8 then
+  elseif leftX >= mm.margin then
     menuX = leftX
   else
     menuX = rightX
   end
-  menuX = math.max(8, math.min(viewport.width - MENU_W - 8, menuX))
+  menuX = math.max(mm.margin, math.min(viewport.width - mm.width - mm.margin, menuX))
 
   local rawY
   if isInfinite then
     rawY = math.floor((viewport.height - menuH) / 2)
   else
-    rawY = GRID_PAD + ((menu.row - 1) * (m.cellH + m.gap))
+    rawY = sc.s(GRID_PAD) + ((menu.row - 1) * (m.cellH + m.gap)) + math.floor((m.cellH - tileH) / 2)
   end
-  local menuY = math.max(8, math.min(viewport.height - menuH - 8, rawY))
+  local menuY = math.max(mm.margin, math.min(viewport.height - menuH - mm.margin, rawY))
 
   local posChildren = {}
   if menuY > 0 then
@@ -334,34 +392,7 @@ local function buildContextMenuOverlay(ctx, menu, viewport, m, isInfinite)
 end
 
 
-local function buildPinDropZone(availW)
-  return ui.row({ key = "drawer-drop-wrap", justify = "center" }, {
-    ui.dropZone({
-      key = "drawer-pin-zone",
-      accepts = { "drawer_app" },
-      value = "edit_pin",
-      onDrop = "onDrawerDrop",
-      width = math.min(760, availW),
-      height = 28,
-      expandOnDrag = true,
-      hitSlop = 32,
-      radius = 10,
-      fill = "surface_container/0.45",
-      border = "outline_variant/0.35",
-      borderWidth = 1,
-      align = "center",
-      justify = "center",
-    }, {
-      ui.row({ gap = 6, align = "center" }, {
-        ui.glyph({ name = "pin", size = 13, color = "on_surface_variant" }),
-        ui.label({ text = noctalia.tr("ui.pin_drop_hint"), fontSize = 11, color = "on_surface_variant" }),
-      }),
-    }),
-  })
-end
-
-
-local function buildHeader(ctx, availW)
+local function buildHeader(ctx, availW, sc)
   local hdrChildren = {
     ui.input({
       key = "drawer-search-" .. tostring(ctx.searchGen or 0),
@@ -395,16 +426,16 @@ local function buildHeader(ctx, availW)
   return ui.row({ key = "drawer-hdr-wrap", justify = "center" }, {
     ui.row({
       key = "drawer-hdr",
-      width = math.min(760, availW),
-      gap = 10,
+      width = math.min(sc.s(760), availW),
+      gap = sc.s(10),
       align = "center",
     }, hdrChildren),
   })
 end
 
 
-local function buildPager(ctx, page, totalPages)
-  return ui.row({ key = "drawer-pager", gap = 12, align = "center", justify = "center" }, {
+local function buildPager(ctx, page, totalPages, sc)
+  return ui.row({ key = "drawer-pager", gap = sc.s(12), align = "center", justify = "center" }, {
     ui.button({
       key = "page-prev",
       glyph = "chevron-left",
@@ -417,7 +448,7 @@ local function buildPager(ctx, page, totalPages)
     }),
     ui.label({
       text = tostring(page) .. " / " .. tostring(totalPages),
-      fontSize = 12,
+      fontSize = sc.sf(12),
       color = "on_surface_variant",
     }),
     ui.button({
@@ -435,6 +466,13 @@ end
 
 
 function M.render(ctx, outW, outH)
+  local sc = ctx.tile.scales()
+  local outerPad = sc.s(OUTER_PAD)
+  local sectionGap = sc.s(SECTION_GAP)
+  local tileGap = sc.s(TILE_GAP)
+  local gridPad = sc.s(GRID_PAD)
+  local chromeH = sc.s(CHROME_H)
+
   local numCols = ctx.layout.cols or 5
   local numRows = ctx.layout.rows or 4
   local showLabels = (ctx.layout.showLabels ~= false)
@@ -448,8 +486,8 @@ function M.render(ctx, outW, outH)
   local renderRows = isInfinite and math.max(1, math.ceil(#matches / numCols)) or numRows
 
   local viewport = {
-    width = math.max(360, outW - (OUTER_PAD * 2) - 48),
-    height = math.max(260, (outH or 800) - CHROME_H),
+    width = math.max(sc.s(360), outW - (outerPad * 2) - sc.s(48)),
+    height = math.max(sc.s(260), (outH or 800) - chromeH),
   }
 
   local body
@@ -461,7 +499,7 @@ function M.render(ctx, outW, outH)
       align = "center",
       justify = "center",
     }, {
-      ui.label({ text = noctalia.tr("ui.loading_apps"), fontSize = 14, color = "on_surface_variant" }),
+      ui.label({ text = noctalia.tr("ui.loading_apps"), fontSize = sc.sf(14), color = "on_surface_variant" }),
     })
   else
     local selectedApp = matches[ctx.selectedIdx]
@@ -470,10 +508,10 @@ function M.render(ctx, outW, outH)
       cols = numCols,
       rows = numRows,
       totalRows = renderRows,
-      gap = TILE_GAP,
-      padding = GRID_PAD,
-      minCell = 72,
-      minIcon = 28,
+      gap = tileGap,
+      padding = gridPad,
+      minCell = sc.s(72),
+      minIcon = sc.s(28),
       showLabels = showLabels,
       scrollable = isInfinite,
       revealKey = (isInfinite and selectedApp) and ("dapp-" .. selectedApp.id) or nil,
@@ -484,41 +522,49 @@ function M.render(ctx, outW, outH)
         if not app then
           return nil
         end
-        return buildTile(ctx, app, m, matchIdx == ctx.selectedIdx, r, c)
+        return buildTile(ctx, app, m, matchIdx == ctx.selectedIdx, r, c, sc, matchIdx)
       end,
     })
   end
 
-  if ctx.contextMenu and not ctx.loading and gridMetrics then
+  if not ctx.loading and gridMetrics then
     local baseBody = ui.column({
       key = "drawer-body-base",
       width = viewport.width,
       height = viewport.height,
       align = "stretch",
     }, { body })
-    local overlayLayer = buildContextMenuOverlay(ctx, ctx.contextMenu, viewport, gridMetrics, isInfinite)
+    local bodyLayers = { baseBody }
+    if ctx.contextMenu then
+      table.insert(bodyLayers, buildContextMenuOverlay(ctx, ctx.contextMenu, viewport, gridMetrics, isInfinite, sc))
+    end
     body = ui.column({
       key = "drawer-body-wrap",
       flexGrow = 1,
       align = "center",
-      justify = "start",
-      clip = true,
-      gap = -viewport.height,
-    }, { baseBody, overlayLayer })
+      justify = "center",
+    }, {
+      ui.column({
+        key = "drawer-body-stack",
+        width = viewport.width,
+        height = viewport.height,
+        clip = true,
+        gap = -viewport.height,
+      }, bodyLayers),
+    })
   end
 
   local children = {
-    buildHeader(ctx, viewport.width),
-    buildPinDropZone(viewport.width),
+    buildHeader(ctx, viewport.width, sc),
     body,
   }
   if not isInfinite then
-    table.insert(children, buildPager(ctx, page, totalPages))
+    table.insert(children, buildPager(ctx, page, totalPages, sc))
   end
 
   return ui.column({
-    gap = SECTION_GAP,
-    padding = OUTER_PAD,
+    gap = sectionGap,
+    padding = outerPad,
     flexGrow = 1,
     align = "stretch",
   }, children)

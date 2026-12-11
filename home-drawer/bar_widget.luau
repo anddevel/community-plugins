@@ -48,6 +48,8 @@ function render()
 
   local length = clampInt(noctalia.getConfig("pill_length"), 120, 32, 360)
   local thickness = clampInt(noctalia.getConfig("pill_thickness"), 5, 2, 16)
+  local rawColor = noctalia.getConfig("pill_color")
+  local pillColor = (type(rawColor) == "string" and rawColor ~= "") and rawColor or "on_surface"
   local container = vertical and ui.column or ui.row
 
   barWidget.render(container({
@@ -62,7 +64,8 @@ function render()
       width = vertical and thickness or length,
       height = vertical and length or thickness,
       radius = math.max(2, math.ceil(thickness / 2)),
-      fill = hovered and "on_surface/0.92" or "on_surface/0.55",
+      fill = pillColor,
+      opacity = hovered and 0.92 or 0.55,
       scaleX = (not vertical and hovered) and 1.08 or 1.0,
       scaleY = (vertical and hovered) and 1.08 or 1.0,
     }),

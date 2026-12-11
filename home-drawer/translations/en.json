@@ -1,6 +1,10 @@
 {
   "bar": {
     "settings": {
+      "pill_color": {
+        "description": "Color for the dock-style pill handle.",
+        "label": "Pill color"
+      },
       "pill_length": {
         "label": "Pill length (px)"
       },
@@ -28,6 +32,7 @@
     "empty_title": "Home Drawer",
     "folder_default": "Folder",
     "folder_name_placeholder": "Folder name...",
+    "icon_size": "Icon",
     "labels": "Labels",
     "loading_apps": "Loading apps...",
     "menu_discrete_gpu": "Launch on Discrete GPU",
@@ -37,10 +42,10 @@
     "menu_pin_to_desktop": "Pin to Desktop",
     "menu_remove_folder": "Remove Folder",
     "menu_remove_from_folder": "Remove from Folder",
+    "menu_rename_folder": "Rename Folder",
     "menu_unpin": "Unpin",
     "open_drawer": "Open App Drawer",
     "pages": "Pages",
-    "pin_drop_hint": "Drag an app here to pin to desktop",
     "remove": "Remove",
     "rename_folder": "Rename folder:",
     "rows": "Rows",

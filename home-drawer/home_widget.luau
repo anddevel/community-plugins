@@ -18,6 +18,8 @@ local MENU_SEP_H = 9
 local MENU_MAX_H = 320
 local PANEL_ID = "anddevel/home-drawer:drawer"
 local WIDGET_TYPE = "anddevel/home-drawer:widget"
+local HOST_INSET_X = 13
+local HOST_INSET_Y = 10
 
 local layout = layoutMod.load()
 local openFolder = nil
@@ -42,25 +44,8 @@ noctalia.state.watch("layout", function(newLayout)
 end)
 
 
-local function getGlobalSettingNumber(path, fallback, minVal, maxVal)
-  if type(noctalia.getSetting) ~= "function" then
-    return fallback
-  end
-  local ok, raw = pcall(noctalia.getSetting, path)
-  local n = ok and tonumber(raw) or nil
-  if not n then
-    return fallback
-  end
-  return math.max(minVal, math.min(maxVal, n))
-end
-
-
 local function getGlobalScales()
-  return {
-    ui = getGlobalSettingNumber("accessibility.ui_scale", 1.0, 0.5, 3.0),
-    font = getGlobalSettingNumber("accessibility.font_scale", 1.0, 0.5, 3.0),
-    radius = getGlobalSettingNumber("shell.corner_radius_scale", 1.0, 0.0, 3.0),
-  }
+  return tile.scales()
 end
 
 
@@ -68,8 +53,17 @@ local function getWidgetBox()
   if type(noctalia.getSetting) ~= "function" then
     return nil, nil
   end
-  local ok, widgets = pcall(noctalia.getSetting, "desktop_widgets.widget")
-  if not ok or type(widgets) ~= "table" then
+  local widgets = nil
+  local ok, rawWidgets = pcall(noctalia.getSetting, "desktop_widgets.widget")
+  if ok and type(rawWidgets) == "table" then
+    widgets = rawWidgets
+  else
+    local okAll, cfg = pcall(noctalia.getSetting, "desktop_widgets")
+    if okAll and type(cfg) == "table" and type(cfg.widget) == "table" then
+      widgets = cfg.widget
+    end
+  end
+  if type(widgets) ~= "table" then
     return nil, nil
   end
 
@@ -81,9 +75,11 @@ local function getWidgetBox()
     end
   end
 
+  local pluginPrefixedType = "plugin:" .. WIDGET_TYPE
   local chosen = nil
   for _, w in pairs(widgets) do
-    if type(w) == "table" and w.type == WIDGET_TYPE and w.enabled ~= false then
+    local wType = type(w) == "table" and w.type or nil
+    if (wType == WIDGET_TYPE or wType == pluginPrefixedType) and w.enabled ~= false then
       local bw = tonumber(w.box_width) or 0
       local bh = tonumber(w.box_height) or 0
       if bw > 0 and bh > 0 then
@@ -101,45 +97,77 @@ local function getWidgetBox()
     return nil, nil
   end
 
-  local bw = tonumber(chosen.box_width)
-  local bh = tonumber(chosen.box_height)
-  if not (type(chosen.settings) == "table" and chosen.settings.background == false) then
-    local bgPad = (type(chosen.settings) == "table" and tonumber(chosen.settings.background_padding)) or 10
-    bw = math.max(1, bw - (2 * bgPad))
-    bh = math.max(1, bh - (2 * bgPad))
+  local outW, outH = nil, nil
+  if type(noctalia.outputs) == "function" then
+    local okOuts, outs = pcall(noctalia.outputs)
+    if okOuts and type(outs) == "table" then
+      local targetOut = nil
+      for _, o in ipairs(outs) do
+        if type(o) == "table" then
+          if chosen.output and o.name == chosen.output then
+            targetOut = o
+            break
+          elseif not targetOut and (o.focused or (focusedOutput and o.name == focusedOutput)) then
+            targetOut = o
+          end
+        end
+      end
+      targetOut = targetOut or outs[1]
+      if type(targetOut) == "table" then
+        outW = tonumber(targetOut.width)
+        outH = tonumber(targetOut.height)
+      end
+    end
   end
 
-  return bw, bh
+  local pw = tonumber(chosen.placement_width) or 0
+  local ph = tonumber(chosen.placement_height) or 0
+  local sx = (outW and outW > 0 and pw > 0) and (outW / pw) or 1.0
+  local sy = (outH and outH > 0 and ph > 0) and (outH / ph) or 1.0
+
+  local bw = tonumber(chosen.box_width) * sx
+  local bh = tonumber(chosen.box_height) * sy
+  local insetX, insetY = HOST_INSET_X, HOST_INSET_Y
+  if type(chosen.settings) == "table" then
+    if chosen.settings.background == false then
+      insetX, insetY = 0, 0
+    elseif tonumber(chosen.settings.background_padding) ~= nil then
+      local bgPad = math.max(0, tonumber(chosen.settings.background_padding))
+      insetX, insetY = bgPad, bgPad
+    end
+  end
+
+  return math.max(120, math.floor(bw - (2 * insetX) + 0.5)), math.max(80, math.floor(bh - (2 * insetY) + 0.5))
 end
 
 
-local function getWidgetMetrics(scales)
-  local function s(px)
-    return math.max(1, math.floor((px * scales.ui) + 0.5))
-  end
+local function getWidgetMetrics(scales, iconSize)
+  local s = scales.s
+  local sf = scales.sf
+  local sr = scales.sr
 
-  local function sf(px)
-    return math.max(8, math.floor((px * scales.ui * scales.font) + 0.5))
-  end
-
-  local function sr(px)
-    return math.max(0, math.floor((px * scales.ui * scales.radius) + 0.5))
-  end
+  local iconPx = tile.iconPx(iconSize, scales.ui)
+  local tileFontPx = sf(11)
+  local cellW, cellH, tilePad, tileGap = tile.tilePillSize(iconPx, tileFontPx, scales)
 
   return {
-    cellW = s(CELL_W),
-    cellH = s(CELL_H),
+    cellW = cellW,
+    cellH = cellH,
     cellGap = s(CELL_GAP),
     gridPad = s(GRID_PAD),
-    folderHdrH = math.max(s(FOLDER_HDR_H), sf(14) + s(16)),
-    minIcon = s(44),
-    maxIcon = s(64),
-    tilePad = s(6),
-    tileGap = s(6),
+    folderHdrH = math.max(s(32), sf(15) + s(12)),
+    folderCardPad = s(14),
+    folderCardGap = s(10),
+    folderCardRadius = sr(20),
+    folderCloseBtnPx = s(26),
+    iconPx = iconPx,
+    iconRadius = sr(10),
+    tilePad = tilePad,
+    tileGap = tileGap,
     tileRadius = sr(14),
     labelInset = s(8),
-    tileFontPx = sf(10),
-    folderTitlePx = sf(14),
+    tileFontPx = tileFontPx,
+    folderTitlePx = sf(15),
     emptyPad = s(16),
     emptyGap = s(8),
     emptyRadius = sr(16),
@@ -147,28 +175,34 @@ local function getWidgetMetrics(scales)
     emptyGlyph = s(28),
     emptyTitlePx = sf(13),
     emptySubPx = sf(11),
+    margin = s(8),
   }
 end
 
 
-local function getMenuMetrics(scales, hostScale)
-  local hs = math.max(0.25, hostScale or 1.0)
-  local effectiveUiScale = math.max(0.35, math.min(3.0, scales.ui / hs))
+local function getMenuMetrics(scales, maxW, maxH)
+  local uiScale = scales.ui
   local fontScale = scales.font
   local radiusScale = scales.radius
 
   local function s(px)
-    return math.max(1, math.floor((px * effectiveUiScale) + 0.5))
+    return math.max(1, math.floor((px * uiScale) + 0.5))
   end
 
-  local minFontPx = math.max(4, math.floor((8 / math.max(1.0, hs)) + 0.5))
-  local minMenuW = math.max(80, math.floor((160 / math.max(1.0, hs)) + 0.5))
-  local minMenuMaxH = math.max(90, math.floor((180 / math.max(1.0, hs)) + 0.5))
-  local fontPx = math.max(minFontPx, math.floor((13 * effectiveUiScale * fontScale) + 0.5))
-  local widthScale = math.max(effectiveUiScale, effectiveUiScale * fontScale)
+  local fontPx = math.max(8, math.floor((13 * uiScale * fontScale) + 0.5))
+  local widthScale = math.max(uiScale, uiScale * fontScale)
+  local width = math.max(160, math.floor((MENU_W * widthScale) + 0.5))
+  if maxW then
+    width = math.min(width, math.max(140, maxW))
+  end
+
+  local menuMaxH = math.max(180, math.floor((MENU_MAX_H * widthScale) + 0.5))
+  if maxH then
+    menuMaxH = math.min(menuMaxH, math.max(120, maxH))
+  end
 
   return {
-    width = math.max(minMenuW, math.floor((MENU_W * widthScale) + 0.5)),
+    width = width,
     rowH = math.max(s(MENU_ROW_H), fontPx + s(16)),
     hdrH = math.max(s(MENU_HDR_H), fontPx + s(16)),
     gap = s(MENU_GAP),
@@ -179,23 +213,33 @@ local function getMenuMetrics(scales, hostScale)
     hdrPadH = s(4),
     hdrGap = s(6),
     sepH = s(MENU_SEP_H),
-    maxH = math.max(minMenuMaxH, math.floor((MENU_MAX_H * widthScale) + 0.5)),
+    maxH = menuMaxH,
     margin = s(8),
     fontPx = fontPx,
     hdrIconPx = s(20),
     rowImgPx = s(18),
     rowGlyphPx = s(16),
     closeBtnPx = s(26),
-    cardRadius = math.max(0, math.floor((12 * effectiveUiScale * radiusScale) + 0.5)),
-    rowRadius = math.max(0, math.floor((8 * effectiveUiScale * radiusScale) + 0.5)),
-    imgRadius = math.max(0, math.floor((4 * effectiveUiScale * radiusScale) + 0.5)),
-    scrimRadius = math.max(0, math.floor((16 * effectiveUiScale * radiusScale) + 0.5)),
+    cardRadius = math.max(0, math.floor((12 * uiScale * radiusScale) + 0.5)),
+    rowRadius = math.max(0, math.floor((8 * uiScale * radiusScale) + 0.5)),
+    imgRadius = math.max(0, math.floor((4 * uiScale * radiusScale) + 0.5)),
+    scrimRadius = math.max(0, math.floor((16 * uiScale * radiusScale) + 0.5)),
   }
 end
 
 
 local function closeContextMenu()
   if contextMenu ~= nil or menuHoveredKey ~= nil then
+    clearMenuState()
+    update()
+  end
+end
+
+
+local function closeFolder()
+  if openFolder ~= nil then
+    openFolder = nil
+    hoveredKey = nil
     clearMenuState()
     update()
   end
@@ -238,19 +282,25 @@ local function launchAppItem(item, opts)
 end
 
 
-local function buildTile(item, m, r, c, wm)
+local function buildTile(item, m, r, c, wm, isBackground)
   local tileKey = "tile-" .. item.id
-  local isHovered = (contextMenu == nil) and (hoveredKey == tileKey)
+  local isHovered = (not isBackground) and (contextMenu == nil) and (hoveredKey == tileKey)
+  local tileW = math.min(m.cellW, wm.cellW)
+  local tileH = math.min(m.cellH, wm.cellH)
   local children = tile.content(apps, item, m, {
+    iconPx = wm.iconPx,
+    iconRadius = wm.iconRadius,
+    cellW = tileW,
     labelInset = wm.labelInset,
     fontPx = wm.tileFontPx,
-    shadow = true,
+    labelColor = isHovered and "on_primary_container" or "on_surface",
+    shadow = not isHovered,
   })
 
   local visualNode = ui.column({
     key = tileKey .. "-visual",
-    width = m.cellW,
-    height = m.cellH,
+    width = tileW,
+    height = tileH,
     padding = wm.tilePad,
     gap = wm.tileGap,
     align = "center",
@@ -260,18 +310,22 @@ local function buildTile(item, m, r, c, wm)
 
   local hitNode = ui.button({
     key = tileKey .. "-hit",
-    width = m.cellW,
-    height = m.cellH,
+    width = tileW,
+    height = tileH,
     variant = "ghost",
     opacity = 0.001,
     onHover = function(state)
-      if contextMenu ~= nil then
+      if isBackground or contextMenu ~= nil then
         return
       end
       local isOver = (state == "true" or state == true)
-      local nextKey = isOver and tileKey or nil
-      if hoveredKey ~= nextKey then
-        hoveredKey = nextKey
+      if isOver then
+        if hoveredKey ~= tileKey then
+          hoveredKey = tileKey
+          update()
+        end
+      elseif hoveredKey == tileKey then
+        hoveredKey = nil
         update()
       end
     end,
@@ -294,16 +348,29 @@ local function buildTile(item, m, r, c, wm)
     end,
   })
 
-  return ui.column({
+  local tileNode = ui.column({
     key = tileKey,
-    width = m.cellW,
-    height = m.cellH,
-    gap = -m.cellH,
+    width = tileW,
+    height = tileH,
+    gap = -tileH,
     radius = wm.tileRadius,
     clip = true,
-    scale = isHovered and 1.06 or 1.0,
-    fill = isHovered and "surface_container_highest/0.35" or nil,
+    fill = isHovered and "primary_container/0.75" or "primary_container/0",
+    border = isHovered and "primary/0.85" or "primary/0",
+    borderWidth = isHovered and 1 or 0,
   }, { visualNode, hitNode })
+
+  if m.cellW > tileW or m.cellH > tileH then
+    return ui.column({
+      key = tileKey .. "-slot",
+      width = m.cellW,
+      height = m.cellH,
+      align = "center",
+      justify = "center",
+    }, { tileNode })
+  end
+
+  return tileNode
 end
 
 
@@ -472,7 +539,7 @@ local function buildMenuRow(spec, mm)
     gap = mm.rowGap,
     align = "center",
     radius = mm.rowRadius,
-    fill = isHovered and "surface_container_highest/0.65" or nil,
+    fill = isHovered and "surface_container_highest/0.65" or "surface_container_highest/0",
     onHover = function(state)
       local isOver = (state == "true" or state == true)
       local nextKey = isOver and rowKey or nil
@@ -535,7 +602,7 @@ local function measureMenuHeight(bodyContentH, maxHeightCap, mm)
 end
 
 
-local function buildContextMenuOverlay(menu, bodyNodes, bodyContentH, canvasW, canvasH, baseOffsetY, wm, mm)
+local function buildContextMenuOverlay(menu, bodyNodes, bodyContentH, canvasW, canvasH, gridOriginY, gridMetrics, wm, mm)
   local menuH, listH, needsScroll = measureMenuHeight(bodyContentH, canvasH - (mm.margin * 2), mm)
   local item = menu.item
 
@@ -596,10 +663,16 @@ local function buildContextMenuOverlay(menu, bodyNodes, bodyContentH, canvasW, c
     bodyNode,
   })
 
-  local cellX = wm.gridPad + ((menu.col - 1) * (wm.cellW + wm.cellGap))
-  local cellY = baseOffsetY + wm.gridPad + ((menu.row - 1) * (wm.cellH + wm.cellGap))
-  local rightX = cellX + wm.cellW + 4
-  local leftX = cellX - mm.width - 4
+  local gm = gridMetrics or { cellW = wm.cellW, cellH = wm.cellH, gap = wm.cellGap, gridW = wm.cellW }
+  local gridOriginX = math.max(0, math.floor((canvasW - gm.gridW) / 2))
+  local slotX = gridOriginX + ((menu.col - 1) * (gm.cellW + gm.gap))
+  local slotY = gridOriginY + ((menu.row - 1) * (gm.cellH + gm.gap))
+  local tileW = math.min(gm.cellW, wm.cellW)
+  local tileH = math.min(gm.cellH, wm.cellH)
+  local tileX = slotX + math.floor((gm.cellW - tileW) / 2)
+  local tileY = slotY + math.floor((gm.cellH - tileH) / 2)
+  local rightX = tileX + tileW + 4
+  local leftX = tileX - mm.width - 4
   local menuX
   if rightX + mm.width <= canvasW - mm.margin then
     menuX = rightX
@@ -609,7 +682,7 @@ local function buildContextMenuOverlay(menu, bodyNodes, bodyContentH, canvasW, c
     menuX = rightX
   end
   menuX = math.max(mm.margin, math.min(canvasW - mm.width - mm.margin, menuX))
-  local menuY = math.max(mm.margin, math.min(canvasH - menuH - mm.margin, cellY))
+  local menuY = math.max(mm.margin, math.min(canvasH - menuH - mm.margin, tileY))
 
   local posChildren = {}
   if menuY > 0 then
@@ -634,106 +707,144 @@ local function buildContextMenuOverlay(menu, bodyNodes, bodyContentH, canvasW, c
 end
 
 
-local function renderWithContextMenu(baseNode, baseW, baseH, baseOffsetY, scales, wm)
-  local boxW, boxH = getWidgetBox()
-  local hostScale = (boxW and boxH) and math.min(boxW / baseW, boxH / baseH) or 1.0
-  local mm = getMenuMetrics(scales, hostScale)
-  local bodyNodes, bodyContentH = computeMenuBody(contextMenu, mm)
-  local neededMenuH = measureMenuHeight(bodyContentH, nil, mm)
-  local canvasW = math.max(baseW, mm.width + (mm.margin * 3))
-  local canvasH = math.max(baseH, neededMenuH + (mm.margin * 3))
-
-  if boxW and boxH and (canvasW > baseW or canvasH > baseH) then
-    hostScale = math.min(boxW / canvasW, boxH / canvasH)
-    mm = getMenuMetrics(scales, hostScale)
-    bodyNodes, bodyContentH = computeMenuBody(contextMenu, mm)
-    neededMenuH = measureMenuHeight(bodyContentH, nil, mm)
-    canvasW = math.max(baseW, mm.width + (mm.margin * 3))
-    canvasH = math.max(baseH, neededMenuH + (mm.margin * 3))
+local function buildFolderOverlay(folder, homeMetrics, canvasW, canvasH, showLabels, wm)
+  local slotW = (homeMetrics and homeMetrics.cellW) or wm.cellW
+  local slotH = (homeMetrics and homeMetrics.cellH) or wm.cellH
+  local slotGap = (homeMetrics and homeMetrics.gap) or wm.cellGap
+  local itemCount = #(folder.items or {})
+  local desiredCols
+  if itemCount <= 3 then
+    desiredCols = math.max(1, itemCount)
+  elseif itemCount == 4 then
+    desiredCols = 2
+  elseif itemCount <= 9 then
+    desiredCols = 3
+  else
+    desiredCols = 4
   end
 
-  local baseLayer = ui.column({
-    key = "home-base",
+  local maxCardW = math.max(wm.cellW + (wm.folderCardPad * 2), canvasW - (wm.margin * 2))
+  local maxGridW = math.max(wm.cellW, maxCardW - (wm.folderCardPad * 2))
+  local maxFitCols = math.max(1, math.floor((maxGridW + slotGap) / (slotW + slotGap)))
+  if maxFitCols < 2 and desiredCols >= 2 then
+    maxFitCols = math.max(1, math.floor((maxGridW + slotGap) / (wm.cellW + slotGap)))
+  end
+  local folderCols = math.min(desiredCols, maxFitCols)
+  local totalFolderRows = math.max(1, math.ceil(math.max(1, itemCount) / folderCols))
+
+  local chromeH = (wm.folderCardPad * 2) + wm.folderHdrH + (wm.folderCardGap * 2) + 1
+  local maxCardH = math.max(wm.cellH + chromeH, canvasH - (wm.margin * 2))
+  local maxGridH = math.max(wm.cellH, maxCardH - chromeH)
+  local maxFitRows = math.max(1, math.floor((maxGridH + slotGap) / (slotH + slotGap)))
+  local visibleRows = math.min(totalFolderRows, math.min(3, maxFitRows))
+  local scrollable = (totalFolderRows > visibleRows)
+
+  local gridW = (folderCols * slotW) + ((folderCols - 1) * slotGap)
+  local gridH = (visibleRows * slotH) + ((visibleRows - 1) * slotGap)
+  local fittedGridW = math.min(gridW, maxGridW)
+  local fittedGridH = math.min(gridH, maxGridH)
+  local minCardW = math.min(maxCardW, (2 * wm.cellW) + wm.cellGap + (wm.folderCardPad * 2))
+  local cardW = math.min(maxCardW, math.max(fittedGridW + (wm.folderCardPad * 2), minCardW))
+  local cardH = math.min(maxCardH, chromeH + fittedGridH)
+
+  local folderGrid, folderMetrics = tile.grid({
+    width = fittedGridW,
+    height = fittedGridH,
+  }, {
+    keyPrefix = "folder",
+    cols = folderCols,
+    rows = visibleRows,
+    totalRows = totalFolderRows,
+    gap = slotGap,
+    padding = 0,
+    minCell = 1,
+    minIcon = wm.iconPx,
+    maxIcon = wm.iconPx,
+    scrollable = scrollable,
+    showLabels = showLabels,
+    renderCell = function(r, c, idx, m)
+      local sub = folder.items[idx]
+      return sub and buildTile(sub, m, r, c, wm, false) or nil
+    end,
+  })
+
+  local headerRow = ui.row({
+    key = "fhdr",
+    width = cardW - (wm.folderCardPad * 2),
+    height = wm.folderHdrH,
+    gap = wm.cellGap,
+    align = "center",
+  }, {
+    ui.spacer({ width = wm.folderCloseBtnPx, flexGrow = 0 }),
+    ui.label({
+      text = folder.name or "",
+      fontSize = wm.folderTitlePx,
+      fontWeight = "bold",
+      maxLines = 1,
+      align = "center",
+      flexGrow = 1,
+      color = "on_surface",
+    }),
+    ui.button({
+      key = "fclose",
+      glyph = "x",
+      variant = "ghost",
+      controlSize = "sm",
+      width = wm.folderCloseBtnPx,
+      height = wm.folderCloseBtnPx,
+      onClick = closeFolder,
+    }),
+  })
+
+  local folderCard = ui.column({
+    key = "folder-card",
+    width = cardW,
+    height = cardH,
+    padding = wm.folderCardPad,
+    gap = wm.folderCardGap,
+    radius = wm.folderCardRadius,
+    fill = "surface_container",
+    border = "outline_variant/0.6",
+    borderWidth = 1,
+    align = "center",
+    onClick = function() end,
+  }, {
+    headerRow,
+    ui.separator({ orientation = "horizontal", color = "outline_variant", opacity = 0.25 }),
+    folderGrid,
+  })
+
+  local folderOverlay = ui.column({
+    key = "folder-scrim",
     width = canvasW,
     height = canvasH,
-    minWidth = baseW,
-    minHeight = baseH,
-  }, { baseNode })
-  local overlayLayer = buildContextMenuOverlay(contextMenu, bodyNodes, bodyContentH, canvasW, canvasH, baseOffsetY, wm, mm)
-  desktopWidget.render(ui.column({
-    key = "home-root",
-    width = canvasW,
-    height = canvasH,
-    clip = true,
-    gap = -canvasH,
-  }, { baseLayer, overlayLayer }))
+    align = "center",
+    justify = "center",
+    onClick = closeFolder,
+  }, { folderCard })
+
+  local cardTopY = math.max(0, math.floor((canvasH - cardH) / 2))
+  local gridOriginY = cardTopY + wm.folderCardPad + wm.folderHdrH + (wm.folderCardGap * 2) + 1
+  return folderOverlay, folderMetrics, gridOriginY, cardW, cardH
 end
 
 
 function update()
   local scales = getGlobalScales()
-  local wm = getWidgetMetrics(scales)
+  local wm = getWidgetMetrics(scales, layout.iconSize)
+  local boxW, boxH = getWidgetBox()
+  local isBoxed = (boxW ~= nil and boxH ~= nil)
   local numCols = layout.cols or 5
   local numRows = layout.rows or 4
   local showLabels = (layout.showLabels ~= false)
-  local viewport = {
+  local naturalViewport = {
     width = (numCols * wm.cellW) + ((numCols - 1) * wm.cellGap) + (wm.gridPad * 2),
     height = (numRows * wm.cellH) + ((numRows - 1) * wm.cellGap) + (wm.gridPad * 2),
   }
-
-  if openFolder then
-    local totalFolderRows = math.max(1, math.ceil(#openFolder.items / numCols))
-    local folderGrid = tile.grid(viewport, {
-      keyPrefix = "folder",
-      cols = numCols,
-      rows = numRows,
-      totalRows = totalFolderRows,
-      gap = wm.cellGap,
-      padding = 0,
-      minCell = wm.cellW,
-      minIcon = wm.minIcon,
-      maxIcon = wm.maxIcon,
-      showLabels = showLabels,
-      renderCell = function(r, c, idx, m)
-        local sub = openFolder.items[idx]
-        return sub and buildTile(sub, m, r, c, wm) or nil
-      end,
-    })
-
-    local folderContentH = (wm.gridPad * 2) + wm.folderHdrH + wm.cellGap + (totalFolderRows * wm.cellH) + ((totalFolderRows - 1) * wm.cellGap)
-    local baseW = viewport.width
-    local baseH = math.max(viewport.height, folderContentH)
-    local folderBase = ui.column({
-      gap = wm.cellGap,
-      padding = wm.gridPad,
-      minWidth = viewport.width,
-      minHeight = viewport.height,
-    }, {
-      ui.row({ key = "fhdr", gap = wm.cellGap, align = "center" }, {
-        ui.button({
-          key = "fback",
-          glyph = "arrow-left",
-          variant = "ghost",
-          controlSize = "sm",
-          onClick = function()
-            openFolder = nil
-            clearMenuState()
-            update()
-          end,
-        }),
-        ui.label({ text = openFolder.name, fontSize = wm.folderTitlePx, fontWeight = "bold", flexGrow = 1 }),
-      }),
-      folderGrid,
-    })
-
-    if contextMenu then
-      renderWithContextMenu(folderBase, baseW, baseH, wm.folderHdrH, scales, wm)
-      return
-    end
-
-    desktopWidget.render(folderBase)
-    return
-  end
+  local homeViewport = isBoxed and {
+    width = boxW,
+    height = boxH,
+  } or naturalViewport
 
   if not openFolder and #layout.items == 0 then
     clearMenuState()
@@ -766,31 +877,99 @@ function update()
     return
   end
 
-  local homeGrid = tile.grid(viewport, {
+  local isFolderOpen = (openFolder ~= nil)
+  local homeGrid, homeMetrics = tile.grid(homeViewport, {
     keyPrefix = "home",
     cols = numCols,
     rows = numRows,
     gap = wm.cellGap,
     padding = wm.gridPad,
-    minCell = wm.cellW,
-    minIcon = wm.minIcon,
-    maxIcon = wm.maxIcon,
+    minCell = isBoxed and 1 or wm.cellW,
+    minIcon = wm.iconPx,
+    maxIcon = wm.iconPx,
     showLabels = showLabels,
     renderCell = function(r, c, _, m)
       local _, item = layoutMod.findAtCell(layout, r, c)
-      return item and buildTile(item, m, r, c, wm) or nil
+      return item and buildTile(item, m, r, c, wm, isFolderOpen) or nil
     end,
   })
 
-  if contextMenu then
-    renderWithContextMenu(homeGrid, viewport.width, viewport.height, 0, scales, wm)
+  local baseW = isBoxed and boxW or naturalViewport.width
+  local baseH = isBoxed and boxH or naturalViewport.height
+
+  if not openFolder and not contextMenu then
+    if isBoxed then
+      desktopWidget.render(ui.column({
+        key = "home-box",
+        width = boxW,
+        height = boxH,
+        clip = true,
+        align = "start",
+        justify = "start",
+      }, { homeGrid }))
+      return
+    end
+
+    desktopWidget.render(ui.column({
+      minWidth = naturalViewport.width,
+      minHeight = naturalViewport.height,
+    }, { homeGrid }))
     return
   end
 
+  local canvasW = baseW
+  local canvasH = baseH
+  local mm, bodyNodes, bodyContentH
+
+  if contextMenu then
+    if isBoxed then
+      mm = getMenuMetrics(scales, baseW - (wm.margin * 2), baseH - (wm.margin * 2))
+    else
+      mm = getMenuMetrics(scales, nil, nil)
+    end
+    bodyNodes, bodyContentH = computeMenuBody(contextMenu, mm)
+    local neededMenuH = measureMenuHeight(bodyContentH, nil, mm)
+    if not isBoxed then
+      canvasW = math.max(baseW, mm.width + (mm.margin * 3))
+      canvasH = math.max(baseH, neededMenuH + (mm.margin * 3))
+    end
+  end
+
+  local baseLayer = ui.column({
+    key = "home-base",
+    width = canvasW,
+    height = canvasH,
+    minWidth = (not isBoxed) and baseW or nil,
+    minHeight = (not isBoxed) and baseH or nil,
+    clip = isBoxed and true or nil,
+    opacity = openFolder and 0.25 or nil,
+    align = "start",
+    justify = "start",
+  }, { homeGrid })
+
+  local layers = { baseLayer }
+  local activeMetrics = homeMetrics
+  local activeGridOriginY = wm.gridPad
+
+  if openFolder then
+    local folderOverlay, folderMetrics, folderGridOriginY = buildFolderOverlay(openFolder, homeMetrics, canvasW, canvasH, showLabels, wm)
+    table.insert(layers, folderOverlay)
+    activeMetrics = folderMetrics
+    activeGridOriginY = folderGridOriginY
+  end
+
+  if contextMenu then
+    local overlayLayer = buildContextMenuOverlay(contextMenu, bodyNodes, bodyContentH, canvasW, canvasH, activeGridOriginY, activeMetrics, wm, mm)
+    table.insert(layers, overlayLayer)
+  end
+
   desktopWidget.render(ui.column({
-    minWidth = viewport.width,
-    minHeight = viewport.height,
-  }, { homeGrid }))
+    key = "home-root",
+    width = canvasW,
+    height = canvasH,
+    clip = true,
+    gap = -canvasH,
+  }, layers))
 end
 
 

@@ -2,6 +2,20 @@
 
 local M = {}
 
+local ICON_SIZE_DEFAULT = 48
+local ICON_SIZE_MIN = 24
+local ICON_SIZE_MAX = 96
+local ICON_SIZE_STEP = 8
+
+
+local function normalizeIconSize(v)
+  local n = tonumber(v)
+  if not n then
+    return ICON_SIZE_DEFAULT
+  end
+  return math.max(ICON_SIZE_MIN, math.min(ICON_SIZE_MAX, math.floor((n / ICON_SIZE_STEP) + 0.5) * ICON_SIZE_STEP))
+end
+
 
 local function layoutPath()
   return noctalia.pluginDataDir() .. "/layout.json"
@@ -21,11 +35,12 @@ function M.load()
       if data.pagedView == nil then
         data.pagedView = true
       end
+      data.iconSize = normalizeIconSize(data.iconSize)
       return data
     end
   end
 
-  return { cols = 5, rows = 4, showLabels = true, pagedView = true, items = {} }
+  return { cols = 5, rows = 4, showLabels = true, pagedView = true, iconSize = ICON_SIZE_DEFAULT, items = {} }
 end
 
 
@@ -89,6 +104,13 @@ end
 function M.adjustGrid(layout, dCols, dRows)
   layout.cols = math.max(1, math.min(12, (layout.cols or 5) + dCols))
   layout.rows = math.max(1, math.min(10, (layout.rows or 4) + dRows))
+  M.save(layout)
+end
+
+
+function M.adjustIconSize(layout, delta)
+  local cur = normalizeIconSize(layout.iconSize)
+  layout.iconSize = normalizeIconSize(cur + (delta or 0))
   M.save(layout)
 end
 

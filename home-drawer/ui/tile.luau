@@ -28,8 +28,65 @@ function M.focusedOutputSize()
 end
 
 
-function M.icon(apps, item, sizePx, skipResolve)
+local function readSettingNumber(path, fallback, minVal, maxVal)
+  if type(noctalia.getSetting) ~= "function" then
+    return fallback
+  end
+  local ok, raw = pcall(noctalia.getSetting, path)
+  local n = ok and tonumber(raw) or nil
+  if not n then
+    return fallback
+  end
+  return math.max(minVal, math.min(maxVal, n))
+end
+
+
+function M.scales()
+  local uiScale = readSettingNumber("accessibility.ui_scale", 1.0, 0.5, 3.0)
+  local fontScale = readSettingNumber("accessibility.font_scale", 1.0, 0.5, 3.0)
+  local radiusScale = readSettingNumber("shell.corner_radius_scale", 1.0, 0.0, 3.0)
+
+  return {
+    ui = uiScale,
+    font = fontScale,
+    radius = radiusScale,
+    s = function(px)
+      return math.max(1, math.floor((px * uiScale) + 0.5))
+    end,
+    sf = function(px)
+      return math.max(8, math.floor((px * uiScale * fontScale) + 0.5))
+    end,
+    sr = function(px)
+      return math.max(0, math.floor((px * uiScale * radiusScale) + 0.5))
+    end,
+  }
+end
+
+
+function M.iconPx(baseSize, uiScale, maxPx)
+  local base = tonumber(baseSize) or 48
+  local px = math.max(16, math.floor((base * (uiScale or 1.0)) + 0.5))
+  if maxPx ~= nil then
+    px = math.max(16, math.min(px, math.floor(maxPx)))
+  end
+  return px
+end
+
+
+function M.tilePillSize(iconPx, fontPx, sc)
+  local scales = sc or M.scales()
+  local pad = scales.s(6)
+  local gap = scales.s(6)
+  local labelLineH = fontPx + scales.s(6)
+  local w = math.max(scales.s(84), iconPx + scales.s(24))
+  local h = math.max(scales.s(86), iconPx + (pad * 2) + gap + labelLineH)
+  return w, h, pad, gap
+end
+
+
+function M.icon(apps, item, sizePx, skipResolve, radiusPx)
   local px = sizePx or 36
+  local radius = (radiusPx ~= nil) and radiusPx or 10
   if item.kind == "folder" then
     return ui.glyph({ name = "folder", size = px - 4, color = "secondary" })
   end
@@ -37,7 +94,7 @@ function M.icon(apps, item, sizePx, skipResolve)
   if not skipResolve then
     local path = apps.resolveIcon(item.icon or item.appId or item.id, px)
     if path then
-      return ui.image({ path = path, width = px, height = px, radius = 10, fit = "contain" })
+      return ui.image({ path = path, width = px, height = px, radius = radius, fit = "contain" })
     end
   end
 
@@ -45,9 +102,10 @@ function M.icon(apps, item, sizePx, skipResolve)
 end
 
 
-function M.stepper(prefix, labelText, value, onDec, onInc)
-  return ui.row({ key = prefix .. "-ctrl", gap = 4, align = "center" }, {
-    ui.label({ text = labelText .. ": " .. tostring(value), fontSize = 12 }),
+function M.stepper(prefix, labelText, value, onDec, onInc, sc)
+  local scales = sc or M.scales()
+  return ui.row({ key = prefix .. "-ctrl", gap = scales.s(4), align = "center" }, {
+    ui.label({ text = labelText .. ": " .. tostring(value), fontSize = scales.sf(12) }),
     ui.button({
       key = prefix .. "-dec",
       glyph = "minus",
@@ -104,7 +162,7 @@ function M.content(apps, item, m, opts)
   local iconPx = o.iconPx or m.iconPx
   local cellW = o.cellW or m.cellW
   local children = {
-    M.icon(apps, item, iconPx, false),
+    M.icon(apps, item, iconPx, false, o.iconRadius),
   }
 
   if m.showLabels then
