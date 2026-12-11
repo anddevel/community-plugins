@@ -16,6 +16,14 @@ local searchGen = 0
 local page = 1
 local editingFolderId = nil
 local folderNameDraft = ""
+local drawerContextMenu = nil
+local drawerMenuHoveredKey = nil
+
+
+local function clearContextMenu()
+  drawerContextMenu = nil
+  drawerMenuHoveredKey = nil
+end
 
 
 local function clearQuery()
@@ -41,8 +49,18 @@ local function saveAndRender()
 end
 
 
-local function launchAndClose(app)
-  apps.launch(app)
+local function launchAndClose(app, opts)
+  local o = opts and {
+    workDir = opts.workDir,
+    discreteGpu = opts.discreteGpu,
+  } or {}
+  if o.workDir == nil and app and app.id then
+    local entry = apps.getDesktopEntry(app.id)
+    if entry and entry.workDir then
+      o.workDir = entry.workDir
+    end
+  end
+  apps.launch(app, o)
   panel.close()
 end
 
@@ -52,6 +70,23 @@ local function pinApp(app)
     return
   end
   layoutMod.pinToFirstEmpty(layout, app)
+  render()
+end
+
+
+local function openAppContextMenu(app, r, c)
+  if not app then
+    return
+  end
+
+  local entry = apps.getDesktopEntry(app.id)
+  drawerContextMenu = {
+    app = app,
+    entry = entry,
+    row = r or 1,
+    col = c or 1,
+  }
+  drawerMenuHoveredKey = nil
   render()
 end
 
@@ -88,10 +123,45 @@ local function buildContext()
     showClose = (noctalia.getSetting("shell.show_close_buttons") ~= false),
     editingFolderId = editingFolderId,
     folderNameDraft = folderNameDraft,
-    onLaunch = launchAndClose,
+    contextMenu = drawerContextMenu,
+    menuHoveredKey = drawerMenuHoveredKey,
+    onLaunch = function(app, opts)
+      clearContextMenu()
+      launchAndClose(app, opts)
+    end,
     onPin = pinApp,
+    onContextMenu = openAppContextMenu,
+    onCloseContextMenu = function()
+      if drawerContextMenu ~= nil or drawerMenuHoveredKey ~= nil then
+        clearContextMenu()
+        render()
+      end
+    end,
+    onMenuHover = function(nextKey)
+      if drawerMenuHoveredKey ~= nextKey then
+        drawerMenuHoveredKey = nextKey
+        render()
+      end
+    end,
+    onLaunchAction = function(app, action, entry)
+      clearContextMenu()
+      render()
+      apps.launchAction(app, action, entry)
+      panel.close()
+    end,
+    onOpenWorkDir = function(dir)
+      clearContextMenu()
+      render()
+      noctalia.openPath(dir)
+      panel.close()
+    end,
+    onPinFromMenu = function(app)
+      clearContextMenu()
+      pinApp(app)
+    end,
     selectedIdx = selectedIdx,
     onQueryChange = function(val)
+      clearContextMenu()
       query = val or ""
       page = 1
       selectedIdx = 1
@@ -101,15 +171,18 @@ local function buildContext()
       local matches = apps.filter(catalog, query)
       local target = matches[selectedIdx] or matches[1]
       if target then
+        clearContextMenu()
         launchAndClose(target)
       end
     end,
     onOpenEditor = function()
+      clearContextMenu()
       mode = "editor"
       clearQuery()
       render()
     end,
     onBackToDrawer = function()
+      clearContextMenu()
       mode = "drawer"
       clearQuery()
       clearFolderEdit()
@@ -117,9 +190,11 @@ local function buildContext()
       render()
     end,
     onClose = function()
+      clearContextMenu()
       panel.close()
     end,
     onPageChange = function(nextPage)
+      clearContextMenu()
       page = nextPage
       local pageSize = (layout.cols or 5) * (layout.rows or 4)
       selectedIdx = ((page -1) * pageSize) + 1
@@ -179,6 +254,12 @@ end
 
 function onKey(chord, pressed, repeated)
   if not pressed or mode ~= "drawer" then
+    return
+  end
+
+  if drawerContextMenu ~= nil then
+    clearContextMenu()
+    render()
     return
   end
 
@@ -309,9 +390,16 @@ end
 function onOpen()
   layout = layoutMod.load()
   selectedIdx = 1
-  mode = "drawer"
+  local pendingMode = noctalia.state.get("pending_mode")
+  if pendingMode == "editor" then
+    noctalia.state.set("pending_mode", nil)
+    mode = "editor"
+  else
+    mode = "drawer"
+  end
   clearQuery()
   clearFolderEdit()
+  clearContextMenu()
   page = 1
 
   local cached, stale = apps.loadCache()
@@ -346,5 +434,6 @@ function onClose()
   mode = "drawer"
   clearQuery()
   clearFolderEdit()
+  clearContextMenu()
   page = 1
 end

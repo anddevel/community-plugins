@@ -105,6 +105,37 @@ function M.removeById(layout, id)
 end
 
 
+function M.removeFromFolder(layout, folderId, itemId)
+  local idx = M.findIndex(layout, folderId)
+  local folder = idx and layout.items[idx]
+  if not folder or folder.kind ~= "folder" or type(folder.items) ~= "table" then
+    return false, false
+  end
+
+  local removed = false
+  for i, child in ipairs(folder.items) do
+    if child.id == itemId then
+      table.remove(folder.items, i)
+      removed = true
+      break
+    end
+  end
+
+  if not removed then
+    return false, false
+  end
+
+  local folderDeleted = false
+  if #folder.items == 0 then
+    table.remove(layout.items, idx)
+    folderDeleted = true
+  end
+
+  M.save(layout)
+  return true, folderDeleted
+end
+
+
 function M.renameFolder(layout, id, newName)
   local idx = M.findIndex(layout, id)
   local item = idx and layout.items[idx]
