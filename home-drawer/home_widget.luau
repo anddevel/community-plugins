@@ -2,6 +2,7 @@
 
 local apps = require("./core/apps.luau")
 local layoutMod = require("./core/layout.luau")
+local windows = require("./core/windows.luau")
 local tile = require("./ui/tile.luau")
 
 local CELL_W = 84
@@ -267,18 +268,18 @@ end
 
 local function launchAppItem(item, opts)
   local o = opts or {}
-  if o.workDir == nil then
-    local entry = apps.getDesktopEntry(item.appId or item.id)
-    if entry and entry.workDir then
-      o.workDir = entry.workDir
-    end
+  local entry = apps.getDesktopEntry(item.appId or item.id)
+  if o.workDir == nil and entry and entry.workDir then
+    o.workDir = entry.workDir
   end
-  apps.launch(item, o)
   clearMenuState()
   if openFolder ~= nil then
     openFolder = nil
   end
   update()
+  windows.focusOrLaunch(item, { entry = entry, discreteGpu = o.discreteGpu }, function()
+    apps.launch(item, o)
+  end)
 end
 
 

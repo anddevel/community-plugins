@@ -19,10 +19,12 @@ Desktop app icons, folders, and a fullscreen app drawer for Noctalia.
 noctalia msg panel-toggle anddevel/home-drawer:drawer
 ```
 
-- **Home Screen Editor**: Click **Edit Home** (or drag an app to the top pin zone) to arrange pinned apps, drop an app onto another app to create a folder, click a folder tile to rename it, drag tiles to **Remove**, resize the grid (`1–12` columns, `1–10` rows), toggle icon **Labels**, or switch between **Pages** (paged vs. continuous scrolling).
+- **Home Screen Editor**: Click **Edit Home** or right-click an app to **Pin to Desktop** and switch to the editor, drop an app onto another app to create a folder, click any item or folder in the editor to open its context menu (**Rename Folder**, **Remove Folder**, **Open**, **Unpin**), drag tiles to **Remove**, resize the grid (`1–12` columns, `1–10` rows), step **Icon** size (`24–96 px`), toggle icon **Labels**, or switch between **Pages** (paged vs. continuous scrolling).
 
-## Notes
+## Settings & Notes
 
+- **Focus existing window (`focus_existing`)**: Enabled by default. When opening an app from the desktop widget, app drawer, or editor menu, Home Drawer checks open windows via the active compositor CLI (`hyprctl`, `niri`, `swaymsg`, or `umbriel` when available) and focuses an already-open window instead of spawning a new instance. Launching specific XDG actions or **Launch on Discrete GPU** always starts a new command, and unsupported compositors fall back to launching normally.
+- **Bar Pill Color (`pill_color`)**: Configurable under the bar widget's **Slim pill** settings.
 - Flatpak and standard XDG `.desktop` applications are supported, including `Terminal=true` apps launched via Noctalia's configured terminal.
 - Launches respect Noctalia's shell-wide `shell.launch_apps_custom_command` setting (e.g. `uwsm-app -- $CMD`).
 - `gtk-launch` is used only as a fallback if a saved/cached entry has no `Exec` command.

@@ -479,6 +479,8 @@ function M.parseDesktopEntry(raw, appId, desktopPath)
                 target.prefersNonDefaultGpu = (noctalia.string.trim(value) == "true")
               elseif key == "Actions" and target.actions == nil then
                 target.actions = value
+              elseif key == "StartupWMClass" and target.startupWmClass == nil then
+                target.startupWmClass = noctalia.string.trim(value)
               end
             elseif sectionKind == "action" then
               if key == "OnlyShowIn" and target.onlyShowIn == nil then
@@ -536,6 +538,7 @@ function M.parseDesktopEntry(raw, appId, desktopPath)
     workDir = workDir,
     terminal = (main.terminal == true),
     prefersNonDefaultGpu = (main.prefersNonDefaultGpu == true),
+    startupWmClass = (main.startupWmClass and main.startupWmClass ~= "") and main.startupWmClass or nil,
     actions = actions,
   }
 end

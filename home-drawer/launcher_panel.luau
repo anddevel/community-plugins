@@ -2,6 +2,7 @@
 
 local apps = require("./core/apps.luau")
 local layoutMod = require("./core/layout.luau")
+local windows = require("./core/windows.luau")
 local tile = require("./ui/tile.luau")
 local appDrawer = require("./ui/app_drawer.luau")
 local gridEditor = require("./ui/grid_editor.luau")
@@ -61,14 +62,16 @@ local function launchAndClose(app, opts)
     workDir = opts.workDir,
     discreteGpu = opts.discreteGpu,
   } or {}
-  if o.workDir == nil and app and app.id then
-    local entry = apps.getDesktopEntry(app.id)
-    if entry and entry.workDir then
-      o.workDir = entry.workDir
-    end
+  local appKey = app and (app.appId or app.id)
+  local entry = appKey and apps.getDesktopEntry(appKey) or nil
+  if o.workDir == nil and entry and entry.workDir then
+    o.workDir = entry.workDir
   end
-  apps.launch(app, o)
-  panel.close()
+  windows.focusOrLaunch(app, { entry = entry, discreteGpu = o.discreteGpu }, function()
+    apps.launch(app, o)
+  end, function()
+    panel.close()
+  end)
 end
 
 

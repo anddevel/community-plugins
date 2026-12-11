@@ -22,6 +22,12 @@
     },
     "tooltip": "Open Home Drawer"
   },
+  "settings": {
+    "focus_existing": {
+      "description": "Focus an already-open window of an app instead of launching a new instance (Hyprland, Niri, Sway, Umbriel).",
+      "label": "Focus existing window"
+    }
+  },
   "ui": {
     "app_drawer": "App Drawer",
     "cancel": "Cancel",

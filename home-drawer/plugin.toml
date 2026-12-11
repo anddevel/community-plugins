@@ -9,6 +9,13 @@ description = "Pinned desktop app grid with folders, drag-and-drop editor, and f
 tags = ["bar", "desktop", "launcher", "panel", "utility"]
 dependencies = []
 
+[[setting]]
+key = "focus_existing"
+type = "bool"
+label_key = "settings.focus_existing.label"
+description_key = "settings.focus_existing.description"
+default = true
+
 [[widget]]
 id = "bar"
 entry = "bar_widget.luau"
